@@ -123,8 +123,9 @@ body{background:var(--sky-lo);color:var(--pine);overscroll-behavior-y:none}
 #viewer .scrim{position:absolute;inset:0;background:rgba(78,124,188,.94);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:fade .35s ease-out}
 #viewer figure{position:relative;margin:0;display:grid;grid-template-columns:auto minmax(0,15rem);gap:28px;align-items:end;max-width:100%;
   animation:rise .45s cubic-bezier(.2,.8,.2,1)}
-/* the still picture of the model, the same size as the stage, shows while a model loads (or if 3D cannot run) */
-#viewer img{display:block;width:min(62vw,680px);height:min(82vh,900px);object-fit:contain}
+/* the still picture of the model, overlapping the stage in the same grid cell so it fades in and cross-fades cleanly to 3D */
+#viewer img{grid-area:1/1;display:block;width:min(62vw,680px);height:min(82vh,900px);padding:7% 3%;box-sizing:border-box;object-fit:contain;opacity:0;pointer-events:none;transition:opacity .28s ease-out}
+#viewer img.shown{opacity:1}
 #viewer figcaption{color:var(--ink);padding-bottom:4px}
 #viewer .no{font:500 11px/1.4 var(--f-meta);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
 #viewer h2{font:400 34px/1.05 var(--f-name);margin:0 0 10px;text-wrap:balance}
@@ -136,11 +137,10 @@ body{background:var(--sky-lo);color:var(--pine);overscroll-behavior-y:none}
 #viewer button:disabled{opacity:.35;cursor:default}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 /* the 3D look: the bouquet flies off its shelf into the stage, where it can be turned and zoomed */
-#viewer .stage{display:none;width:min(62vw,680px);height:min(82vh,900px);touch-action:none;cursor:grab;outline:none;border-radius:4px}
+#viewer .stage{grid-area:1/1;visibility:hidden;pointer-events:none;width:min(62vw,680px);height:min(82vh,900px);touch-action:none;cursor:grab;outline:none;border-radius:4px}
 #viewer .stage:active{cursor:grabbing}
 #viewer .stage:focus-visible{box-shadow:inset 0 0 0 2px var(--ink)}
-#viewer.is3d .stage{display:block}
-#viewer.is3d #vImg{display:none}
+#viewer.is3d .stage{visibility:visible;pointer-events:auto}
 #viewer .hint{display:none;font:500 11px/1.5 var(--f-meta);letter-spacing:.06em;color:var(--muted);margin:0 0 18px}
 #viewer.is3d .hint{display:block}
 #viewer.leaving .scrim{opacity:0;transition:opacity .45s ease-in}
@@ -870,18 +870,27 @@ front.addEventListener("pointerover", e => { const bt = e.target.closest(".bq");
 front.addEventListener("pointerout", e => { if (e.target.closest(".bq") && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".bq"))) hideTip(); hover3d(e, false); });
 front.addEventListener("focusin", e => { const bt = e.target.closest(".bq"); if (bt && bt.matches(":focus-visible")){ showTip(bt); hover3d(e, true); } });
 front.addEventListener("focusout", e => { hideTip(); hover3d(e, false); });
-let opener = null, cur = -1, loadTimer = 0;
+let opener = null, cur = -1, loadTimer = 0, imgReq = 0;
 const vLoad = document.getElementById("vLoad"), vStage = document.getElementById("vStage");
 /* The close look shows the model itself, to turn and zoom; until it has loaded (or if 3D cannot run) its still picture stands in. */
 function openView(i, from, upgrade){
   cur = BY_DATE.findIndex(q => q.i === i); opener = from || opener; hideTip();
   const q = BY_DATE[cur], img = document.getElementById("vImg"), as3d = !!(q.m && q.m.ready);
-  const wasHidden = viewer.hidden;
+  const wasHidden = viewer.hidden, tok = ++imgReq;
   viewer.classList.toggle("is3d", as3d);
-  if (as3d){ img.removeAttribute("src"); vStage.setAttribute("aria-label", `${q.name}, a 3D model`); }
-  else { img.src = `img/s/${q.id}.webp`; img.alt = `Picture of ${q.name.toLowerCase()}`; }
+  if (as3d){
+    vStage.setAttribute("aria-label", `${q.name}, a 3D model`);
+    if (upgrade){ img.classList.remove("shown"); }
+    else { img.style.transition = "none"; img.classList.remove("shown"); img.removeAttribute("src"); void img.offsetWidth; img.style.transition = ""; }
+  } else {
+    img.style.transition = "none"; img.classList.remove("shown"); void img.offsetWidth; img.style.transition = "";
+    img.alt = `Picture of ${q.name.toLowerCase()}`;
+    const reveal = () => { if (imgReq === tok && !viewer.classList.contains("is3d")) requestAnimationFrame(() => { if (imgReq === tok) img.classList.add("shown"); }); };
+    img.onload = reveal;
+    img.src = `img/s/${q.id}.webp`;
+    if (img.complete && img.naturalWidth) reveal();
+  }
   const waiting = !!(q.m && !q.m.ready && !q.still);   /* its model is still to come: the view switches to it when it does */
-  const later = waiting && LITE && !!S3.T;   /* on a phone it is fetched now */
   vLoad.hidden = !waiting;
   document.getElementById("vNo").textContent = `No. ${String(cur + 1).padStart(2, "0")} of ${BY_DATE.length}`;
   document.getElementById("vName").textContent = q.name;
@@ -891,26 +900,60 @@ function openView(i, from, upgrade){
   if (as3d) inspect3D(q, from && from._m ? from : null, !!upgrade); else putBack3D(true);
   S3.want = waiting ? q : null;
   clearTimeout(loadTimer);
-  if (later) loadTimer = setTimeout(loadWanted, 80); else if (waiting && S3.pump) S3.pump();
+  /* warm the tiny 2D cutouts of adjacent bouquets so rapid Earlier/Later taps always fade in right away */
+  for (const d of [1, -1]){ const n = BY_DATE[cur + d]; if (n && !n._pre){ n._pre = new Image(); n._pre.src = `img/s/${n.id}.webp`; } }
+  if (LITE && S3.T) loadTimer = setTimeout(loadWanted, waiting ? 80 : 320);
+  else if (waiting && S3.pump) S3.pump();
 }
-/* phones: one model in memory at a time. Loads run one after another, and only the bouquet being looked at is kept. */
+/* phones: keep up to 3 models in memory (current + Earlier/Later neighbours) and preload neighbours in the background
+   so stepping Earlier/Later fades the next 3D bouquet in right away without stalling. */
 let fetching = false;
+function neighborQueue(){
+  const out = [];
+  if (S3.want && S3.want.m && !S3.want.m.ready && !S3.want.still) out.push(S3.want);
+  if (!viewer.hidden && cur >= 0){
+    for (const d of [1, -1]){
+      const n = BY_DATE[cur + d];
+      if (n && n.m && !n.m.ready && !n.still && !out.includes(n)) out.push(n);
+    }
+  }
+  return out;
+}
+function keepSet(extra){
+  const keep = new Set();
+  if (extra) keep.add(extra);
+  if (S3.want) keep.add(S3.want);
+  if (S3.insp && S3.insp.q) keep.add(S3.insp.q);
+  if (!viewer.hidden && cur >= 0) for (const d of [0, 1, -1]) if (BY_DATE[cur + d]) keep.add(BY_DATE[cur + d]);
+  return keep;
+}
 async function loadWanted(){
-  if (fetching) return;
+  if (fetching || !S3.T) return;
   fetching = true;
-  while (S3.want && S3.want.m && !S3.want.m.ready){
-    const q = S3.want;
-    freeModels(q);
-    try { await S3.load(q); }
-    catch (e){ console.warn("3D model failed, its picture stands in:", q.id, e); if (S3.want === q){ S3.want = null; vLoad.hidden = true; } }
+  while (true){
+    const next = neighborQueue()[0];
+    if (!next) break;
+    const isCurrent = next === S3.want;
+    freeModels(keepSet(next));
+    try {
+      await S3.load(next);
+      if (next.m.ready){ const it = inst(next); it.holder.visible = false; it.board.visible = false; }
+      if (!viewer.hidden && BY_DATE[cur] === next && (!S3.insp || S3.insp.q !== next)){
+        S3.want = null;
+        openView(next.i, null, true);
+      }
+    } catch (e){
+      console.warn("3D model failed, its picture stands in:", next.id, e);
+      if (isCurrent){ S3.want = null; vLoad.hidden = true; }
+      next.still = true;
+    }
+    if (!S3.want) await new Promise(r => setTimeout(r, 250));
   }
   fetching = false;
-  const q = S3.want; S3.want = null;
-  if (q && q.m && q.m.ready && !viewer.hidden && BY_DATE[cur] === q) openView(q.i, null, true);
 }
 function freeModels(keep){
   for (const q of BOUQUETS){
-    if (q === keep || !q.m || !q.m.obj || (S3.insp && S3.insp.q === q)) continue;
+    if ((keep && keep.has(q)) || !q.m || !q.m.obj || (S3.insp && S3.insp.q === q)) continue;
     const it = S3.insts.get(q);
     if (it){ S3.scene.remove(it.holder, it.board); for (const x of it.mesh.mats || []) x.dispose(); S3.insts.delete(q); }
     q.m.obj.traverse(o => { if (!o.isMesh) return; o.geometry.dispose();
@@ -921,7 +964,7 @@ function freeModels(keep){
 }
 function closeView(){
   S3.want = null; clearTimeout(loadTimer);
-  const done = () => { viewer.hidden = true; viewer.classList.remove("is3d", "leaving"); if (opener && opener.isConnected) opener.focus({preventScroll:true}); opener = null; };
+  const done = () => { viewer.hidden = true; viewer.classList.remove("is3d", "leaving"); document.getElementById("vImg").classList.remove("shown"); if (opener && opener.isConnected) opener.focus({preventScroll:true}); opener = null; };
   if (S3.insp && !viewer.classList.contains("leaving")){ viewer.classList.add("leaving"); putBack3D(false, done); } else if (!S3.insp) done();
 }
 front.addEventListener("click", e => { const bt = e.target.closest(".bq"); if (bt) openView(+bt.dataset.i, bt); });
@@ -1071,7 +1114,7 @@ async function start3D(){
        only while idle (pausing during scroll) so scrolling and interaction stay smooth. */
     S3.T = T; S3.load = loadOne; S3.all = BOUQUETS;
     /* v170: on a phone nothing loads until a bouquet is opened (one opened before this point gets its model now) */
-    if (LITE){ if (!viewer.hidden && cur >= 0) openView(BY_DATE[cur].i, null, true); return; }
+    if (LITE){ if (!viewer.hidden && cur >= 0) loadWanted(); return; }
     const loading = new Set(), shown = q => {
       if (!viewer.hidden && BY_DATE[cur] === q) openView(q.i, null, true);
       for (const el of live.values()) for (const bt of el._bq || []) if (bt._m && bt._m.q === q) queueShadows(bt);
@@ -1224,9 +1267,11 @@ function draw3D(){
 /* the close look: the canvas moves into the viewer, above its scrim, while a model is being looked at */
 function inspect3D(q, bt, instant){
   if (!S3.T) return;
+  if (G){ G.W = view.clientWidth || document.documentElement.clientWidth; G.H = view.clientHeight || innerHeight; }
   if (S3.insp && S3.insp.q !== q) putBack3D(true);   /* switching to another bouquet: the last one goes straight home */
   if (S3.insp){ S3.insp.dir = 1; S3.insp.done = null; viewer.classList.remove("leaving"); }   /* reopened while it was flying back */
   else S3.insp = {q, bt:bt || null, f:instant ? 1 : 0, dir:1, yaw:0, ty:0, pitch:0.12, tp:0.12, zoom:1, tz:1, touched:performance.now()};
+  S3.last = performance.now();
   if (bt){ shadows3d(bt._m, false); bt._m.hover = false; }
   viewer.insertBefore(gl, viewer.querySelector("figure"));
   if (instant) draw3D(); else draw3DSoon();
