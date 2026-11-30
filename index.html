@@ -1,0 +1,1354 @@
+<title>The Bouquet Archive</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+  "@sparkjsdev/spark":"https://cdn.jsdelivr.net/npm/@sparkjsdev/spark@2.3.1/dist/spark.module.js"}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Instrument+Serif&display=swap">
+<style>
+/* Layout: a full-bleed wall of open-backed oak cubbies standing outdoors against the sky, seen head-on through one fixed perspective; boxes are real 3D shells, so their inner walls shift as the wall scrolls past */
+:root{
+  --sky-hi:#5b93d6;      /* clear blue overhead (shown until the sky photo loads) */
+  --sky-lo:#a9cbee;      /* paler near the horizon */
+  --oak:#a2764a;         /* inner faces: natural oiled oak (under the drawn grain) */
+  --edge:#c99f6a;        /* the cut front edges of the boards, paler */
+  --pine:#6b4a2c;        /* wood-brown for text */
+  --shadow:38,20,6;      /* rgb of the wood's own shade, used inside rgba() */
+  --sky:46,54,70;        /* rgb of shadow on the wall: cool, lit only by blue sky */
+  --sun:255,236,204;     /* rgb of direct sunlight, used inside rgba() */
+  --ink:#2b2219;         /* text on the cards */
+  --muted:#7a6a5a;
+  --line:#c9bcab;
+  --card:#f7f3ea;        /* the paper name card */
+  --f-name:"Instrument Serif","Iowan Old Style",Georgia,serif;
+  --f-meta:"IBM Plex Mono",ui-monospace,"Courier New",monospace;
+  color-scheme:light;
+}
+html,body{height:auto;margin:0;background:var(--sky-lo)}
+html{overflow-y:scroll;overflow-x:hidden}
+body{background:var(--sky-lo);color:var(--pine);overscroll-behavior-y:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* v180, a plain sunny day (the user: no filters): nothing is laid over the sky, the shelves or the bouquets. The sky is a real photograph of fair-weather cumulus, quilted into a wide
+   picture with no mirrored half and no join (tools/sky-quilt.html -> img/sky.jpg), that drifts slowly sideways forever. */
+#sky{position:fixed;inset:0;overflow:hidden;background:linear-gradient(var(--sky-hi),var(--sky-lo) 85%)}
+#clouds{position:absolute;top:0;bottom:0;left:0;background:url(img/sky.jpg) 0 0/auto 100% repeat-x;will-change:transform}
+#view{position:fixed;inset:0;overflow:hidden;perspective:var(--persp);perspective-origin:50% 50%}
+#world{position:absolute;left:0;top:0;width:100%;transform-style:preserve-3d;will-change:transform}
+/* a faint warm wash: the sun comes from high up on the left */
+/* Daylight: the sun is high on the left and in front. It reaches the right-hand inner walls and the shelf tops, in crisp-edged patches (worked out from the sun's
+   direction and each box's inner size, --iw x --ih, depth --d); everything else is lit only by the sky and the other boards, darkest in the corners. */
+/* the boards along the top and bottom of the wall */
+.cap{position:absolute;left:0;right:0;background:linear-gradient(rgba(240,204,150,.6),rgba(222,180,124,.35) 55%,rgba(var(--shadow),.14)),var(--g-h) 0 0/var(--tex) auto,var(--edge);
+  box-shadow:inset 0 1px rgba(255,238,205,.32),0 1px 1px rgba(var(--shadow),.3),0 3px 8px rgba(var(--shadow),.18)}
+
+/* one box: pale cut edges at the front, an open shell of oak behind */
+.box{position:absolute;left:0;top:0;transform-style:preserve-3d}
+.box>i{position:absolute;display:block;backface-visibility:hidden}
+/* The boxes are open at the back: the sky shows straight through, and its light reaches in from behind. */
+/* underside of the shelf above: never in sun. Top of the element is the front */
+.wt{left:var(--t);right:var(--t);top:var(--t);height:var(--d);transform-origin:50% 0;transform:rotateX(-90deg);
+  background:linear-gradient(to right,rgba(var(--shadow),.46),rgba(var(--shadow),0) 16%,rgba(var(--shadow),0) 86%,rgba(var(--shadow),.34)),
+    linear-gradient(rgba(var(--shadow),.64),rgba(var(--shadow),.46) 70%,rgba(var(--shadow),.2)),
+    linear-gradient(rgba(var(--shadow),var(--tone)),rgba(var(--shadow),var(--tone))),var(--g-h) var(--bx) var(--by)/var(--tex) auto,var(--oak)}
+/* shelf top: in sun, except along the left side and (in low boxes) toward the back. Bottom of the element is the front */
+.wb{left:var(--t);right:var(--t);bottom:var(--t);height:var(--d);transform-origin:50% 100%;transform:rotateX(90deg);
+  background:linear-gradient(to right,rgba(var(--shadow),.42),rgba(var(--shadow),0) 10%,rgba(var(--shadow),0) 93%,rgba(var(--shadow),.3)),
+    linear-gradient(312deg,rgba(var(--shadow),0) calc(var(--iw)*.74 - 18px),rgba(var(--shadow),.38) calc(var(--iw)*.74 + 18px)),
+    linear-gradient(rgba(var(--shadow),.4) calc(var(--d) - var(--ih)*.55 - 6px),rgba(var(--shadow),0) calc(var(--d) - var(--ih)*.55 + 6px)),
+    linear-gradient(rgba(var(--sun),.34),rgba(var(--sun),.2)),
+    linear-gradient(rgba(var(--shadow),var(--tone)),rgba(var(--shadow),var(--tone))),var(--g-h) var(--by) var(--bx)/var(--tex) auto,var(--oak)}
+/* left side faces away from the sun. Left of the element is the front */
+.wl{left:var(--t);top:var(--t);bottom:var(--t);width:var(--d);transform-origin:0 50%;transform:rotateY(90deg);
+  background:linear-gradient(rgba(var(--shadow),.44),rgba(var(--shadow),0) 18%,rgba(var(--shadow),0) 86%,rgba(var(--shadow),.3)),
+    linear-gradient(to right,rgba(var(--shadow),.54),rgba(var(--shadow),.38) 65%,rgba(var(--shadow),.12)),
+    linear-gradient(rgba(var(--shadow),var(--tone)),rgba(var(--shadow),var(--tone))),var(--g-v) var(--by) var(--bx)/var(--tex) auto,var(--oak)}
+/* right side faces the sun; the shelf above shades a wedge that deepens toward the back. Right of the element is the front */
+.wr{right:var(--t);top:var(--t);bottom:var(--t);width:var(--d);transform-origin:100% 50%;transform:rotateY(-90deg);
+  background:linear-gradient(rgba(var(--shadow),.28),rgba(var(--shadow),0) 10%,rgba(var(--shadow),0) 90%,rgba(var(--shadow),.2)),
+    linear-gradient(299deg,rgba(var(--shadow),0) calc(var(--ih)*.48 - 20px),rgba(var(--shadow),.4) calc(var(--ih)*.48 + 20px)),
+    linear-gradient(rgba(var(--sun),.38),rgba(var(--sun),.24)),
+    linear-gradient(rgba(var(--shadow),var(--tone)),rgba(var(--shadow),var(--tone))),var(--g-v) var(--bx) var(--by)/var(--tex) auto,var(--oak)}
+/* the front edges: thin, pale, with a lit arris and a shaded one, so each board reads as a solid thing */
+.ft,.fb{left:0;right:0;height:var(--t);background:linear-gradient(rgba(240,204,150,.55),rgba(222,180,124,.34)),var(--g-h) var(--ex) var(--ey)/var(--tex) auto,var(--edge)}
+/* (the outer sides carry no line, so where two boxes meet their edges read as one board; the grain is placed from the wall's corner, so it runs on across boxes) */
+.ft{top:0;box-shadow:inset 0 -1px 1px rgba(var(--shadow),.28)}
+.fb{bottom:0;box-shadow:inset 0 1px 1px rgba(255,238,205,.36);background-position:0 0,var(--ex) calc(var(--ey) - var(--h) + var(--t))}
+.fl,.fr{top:var(--t);bottom:var(--t);width:var(--t);background:linear-gradient(rgba(232,192,136,.42),rgba(232,192,136,.42)),var(--g-v) var(--ex) calc(var(--ey) - var(--t))/var(--tex) auto,var(--edge)}
+.fl{left:0;box-shadow:inset -1px 0 1px rgba(var(--shadow),.25)}
+.fr{right:0;box-shadow:inset 1px 0 1px rgba(255,238,205,.32);background-position:0 0,calc(var(--ex) - var(--w) + var(--t)) calc(var(--ey) - var(--t))}
+/* a fine, still film grain over everything (drawn once below) */
+#grain{position:fixed;inset:0;z-index:50;pointer-events:none;background-repeat:repeat;transform:translateZ(0)}
+/* ---- bouquets: still pictures standing on the shelf (phones, or where 3D cannot run), part-way back in the box ---- */
+.bq{position:absolute;padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none}
+.bq.m3{left:0;top:0}
+.bq .lift{position:absolute;inset:0;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.bq img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;user-select:none}
+/* the same sun as the wall: a warm wash from the left, cooler shade to the right, clipped to the flowers' own shape */
+/* each bouquet stands upright on the shelf board and pivots on its base, turning slightly to face the eye as it scrolls past */
+.bq{transform-origin:50% 100%;pointer-events:auto}
+/* the layer the bouquets stand on, above the shelving so boards never cut them off */
+#front{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+/* contact shadow lying flat on the shelf board, so it foreshortens with the shelf as the view changes; pushed right and back by the sun */
+.shade{position:absolute;transform-origin:50% 100%;pointer-events:none;
+  background:radial-gradient(closest-side,rgba(28,18,8,.5),rgba(28,18,8,.2) 55%,rgba(28,18,8,0))}
+.bq:hover .lift,.bq:focus-visible .lift{transform:translateY(-3.5%)}
+/* ---- 3D bouquets: Gaussian splats drawn on one canvas in the same perspective as the shelving ---- */
+#gl{position:fixed;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none}
+/* its sun shadow falls on the shelf top (.cast, the plane of .wb) and climbs the right-hand wall (.castw, the plane of .wr),
+   and a contact shadow sits under the vase; they appear with the model and fade while it is lifted off the shelf */
+.cast,.castw{position:absolute;backface-visibility:hidden;pointer-events:none}
+.cast{left:var(--t);right:var(--t);bottom:var(--t);height:var(--d);transform-origin:50% 100%;transform:translateY(-.5px) rotateX(90deg)}
+.castw{right:var(--t);top:var(--t);bottom:var(--t);width:var(--d);transform-origin:100% 50%;transform:translateX(-.5px) rotateY(-90deg)}
+.cast canvas,.castw canvas{display:block;width:100%;height:100%}
+.cast,.castw,.shade.m3{opacity:0;transition:opacity .6s}
+.cast.on,.castw.on,.shade.m3.on{opacity:1}
+.shade.m3{background:radial-gradient(closest-side,rgba(28,18,8,.62),rgba(28,18,8,.3) 55%,rgba(28,18,8,0))}
+.bq:focus-visible::after{content:"";position:absolute;left:50%;bottom:-9%;width:28px;height:3px;margin-left:-14px;border-radius:2px;background:var(--ink)}
+
+/* name card that follows the hovered bouquet */
+#tip{position:fixed;z-index:20;left:0;top:0;pointer-events:none;opacity:0;transform:translate(-50%,6px);transition:opacity .2s,transform .2s;
+  background:var(--card);color:var(--ink);padding:8px 12px 9px;border-radius:2px;box-shadow:0 6px 18px rgba(40,30,20,.18);white-space:nowrap;text-align:center}
+#tip.on{opacity:1;transform:translate(-50%,0)}
+#tip b{display:block;font:400 19px/1.15 var(--f-name)}
+#tip small{font:500 11px/1.4 var(--f-meta);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+
+/* close look */
+#viewer{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+#viewer[hidden]{display:none!important}
+#viewer{--ink:#ffffff;--muted:#e8f0fb;--line:rgba(255,255,255,.55);--shadow:255,255,255}
+#viewer .scrim{position:absolute;inset:0;background:rgba(78,124,188,.94);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+#viewer figure{position:relative;margin:0;display:grid;grid-template-columns:auto minmax(0,15rem);gap:28px;align-items:end;max-width:100%;
+  animation:rise .45s cubic-bezier(.2,.8,.2,1)}
+/* the still picture of the model, the same size as the stage, shows while a model loads (or if 3D cannot run) */
+#viewer img{display:block;width:min(62vw,680px);height:min(82vh,900px);object-fit:contain}
+#viewer figcaption{color:var(--ink);padding-bottom:4px}
+#viewer .no{font:500 11px/1.4 var(--f-meta);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+#viewer h2{font:400 34px/1.05 var(--f-name);margin:0 0 10px;text-wrap:balance}
+#viewer .when{font:500 13px/1.4 var(--f-meta);margin:0 0 22px;color:var(--ink)}
+#viewer .nav{display:flex;flex-wrap:wrap;gap:8px}
+#viewer button{font:500 12px/1 var(--f-meta);letter-spacing:.06em;text-transform:uppercase;padding:10px 14px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;border-radius:999px}
+#viewer button:hover{background:rgba(var(--shadow),.06)}
+#viewer button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#viewer button:disabled{opacity:.35;cursor:default}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+/* the 3D look: the bouquet flies off its shelf into the stage, where it can be turned and zoomed */
+#viewer .stage{display:none;width:min(62vw,680px);height:min(82vh,900px);touch-action:none;cursor:grab;outline:none;border-radius:4px}
+#viewer .stage:active{cursor:grabbing}
+#viewer .stage:focus-visible{box-shadow:inset 0 0 0 2px var(--ink)}
+#viewer.is3d .stage{display:block}
+#viewer.is3d #vImg{display:none}
+#viewer .hint{display:none;font:500 11px/1.5 var(--f-meta);letter-spacing:.06em;color:var(--muted);margin:0 0 18px}
+#viewer.is3d .hint{display:block}
+#viewer.is3d .scrim{animation:fade .5s ease-out}
+#viewer.leaving .scrim{opacity:0;transition:opacity .6s ease-in}
+#viewer.leaving figcaption{opacity:0;transition:opacity .25s}
+#viewer.leaving{pointer-events:none}
+#viewer .hint.load{display:block}
+#viewer .hint.load[hidden]{display:none}
+@keyframes fade{from{opacity:0}}
+@media (max-width:700px){
+  #viewer figure{grid-template-columns:1fr;gap:16px;justify-items:center}
+  #viewer img,#viewer .stage{width:calc(100vw - 32px);height:58vh}
+  #viewer figcaption{text-align:center}
+  #viewer .nav{justify-content:center}
+  #viewer h2{font-size:28px}
+}
+@media (prefers-reduced-motion:reduce){.bq .lift,#tip{transition:none}#viewer figure,#viewer.is3d .scrim{animation:none}}
+</style>
+
+<h1 class="sr">The Bouquet Archive</h1>
+<div id="sky" aria-hidden="true"><div id="clouds"></div></div>
+<main id="view" aria-label="Bouquets on a wall of wooden shelves. Scroll for more; choose a bouquet to see it up close.">
+  <div id="world"></div>
+</main>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="front"></div>
+<div id="spacer" aria-hidden="true"></div>
+<div id="grain" aria-hidden="true"></div>
+<div id="tip" aria-hidden="true"><b id="tipName"></b><small id="tipDate"></small></div>
+<div id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="vName">
+  <div class="scrim" data-close></div>
+  <figure>
+    <img id="vImg" alt="">
+    <div class="stage" id="vStage" tabindex="0" role="img" aria-roledescription="3D model"></div>
+    <figcaption>
+      <p class="no" id="vNo"></p>
+      <h2 id="vName"></h2>
+      <p class="when" id="vDate"></p>
+      <p class="hint" id="vHint">Drag to turn it round. Scroll or pinch to zoom; double-click or double-tap to reset.</p>
+      <p class="hint load" id="vLoad" role="status" hidden>Loading 3D&#8230;</p>
+      <div class="nav">
+        <button type="button" id="vPrev">Earlier</button>
+        <button type="button" id="vNext">Later</button>
+        <button type="button" id="vClose">Back to the shelves</button>
+      </div>
+    </figcaption>
+  </figure>
+</div>
+
+<script>
+(function(){
+"use strict";
+/* The wall is a grid of unit cells that exactly spans the page's width. Every bouquet stands in its own box (1 to 3 cells wide and tall), the boxes tile the wall with
+   no gaps, and the layout is worked out from a seeded order, so the same wall comes back at the same width. Only rows near the screen exist in the DOM. */
+const world = document.getElementById("world"), front = document.getElementById("front"), view = document.getElementById("view"), spacer = document.getElementById("spacer");
+const hash = (a, b, c) => { let h = (a*73856093) ^ (b*19349663) ^ (c*83492791); h = Math.imul(h ^ (h >>> 13), 0x5bd1e995); h ^= h >>> 15; return (h >>> 0)/4294967296; };
+
+/* ---- the bouquets: one per unique arrangement in the Flowers album ----
+   id = the source file's name. Only pictures drawn from the 3D models are published (img/s/<id>.webp): the user's own photos never go on the page. cm = estimated real height, top of the flowers to the bottom of the vase;
+   every bouquet is drawn at that real size, so a five-stem peony stays smaller than a hundred roses.
+   w, h, bx, vw: left over from the flat version; a bouquet with a model is sized from its MODELS entry instead. */
+/* which bouquets are on the shelves right now; the rest of the list stays here, ready to bring back */
+const SHOWN = ["IMG_8188", "IMG_1700", "IMG_2239", "IMG_2437", "IMG_7841", "IMG_9655", "IMG_6769", "IMG_2492", "IMG_5580", "IMG_2058", "IMG_6376", "IMG_6585", "IMG_1460", "IMG_5475", "IMG_2117", "IMG_4236", "IMG_5118", "IMG_6584", "IMG_2457", "IMG_8843", "IMG_1106", "IMG_4766", "IMG_0844", "IMG_6146", "IMG_7200", "IMG_0458", "IMG_2049", "IMG_6532", "IMG_8502", "IMG_2304", "IMG_0443", "IMG_5326", "IMG_2322", "IMG_1076", "IMG_5039", "IMG_2075", "IMG_7861", "fb17", "IMG_7681"];
+/* Bouquets that stand on the shelf as real 3D models: Gaussian splats made from the photo by Idol, in metres, y up, the
+   photographed side facing the viewer, the centre of the vase's base at the origin (tools/prep-splat.py, then
+   tools/to-spz.html, which writes the SPZ as base64 text). x, z = extent across and in depth, top = height, base = radius of the vase's foot,
+   glass = height of a clear vase's rim (its glass casts a lighter shadow), all in metres. */
+const MODELS = {
+  /* IMG_7681: added by tools/auto-bouquet.js 2026-11-29 from tools/mesh/IMG_7681/. Scale set directly (matched by eye to the other long stem rose bouquets; no vase height given), so s = 1.246 and 110 cm in all; foot axis (-0.021, -0.002). Stored meshopt-compressed. */
+  IMG_7681:{src:"img/3d/IMG_7681.glb.txt", mesh:{foot:[-0.021, 0, -0.002], h:0.883},
+    x:[-0.597, 0.649], z:[-0.514, 0.519], top:1.101, base:0.14},
+  /* fb17: added by tools/auto-bouquet.js 2026-11-29 from tools/mesh/fb17/. Vase 9.5 in (24.13 cm), rim at 0.4 of the file's 0.952 height, so s = 0.603 and 57 cm in all; foot axis (-0.011, 0.021). Stored meshopt-compressed. */
+  fb17:{src:"img/3d/fb17.glb.txt", mesh:{foot:[-0.011, 0, 0.021], h:0.952},
+    x:[-0.295, 0.308], z:[-0.223, 0.198], top:0.574, base:0.034},
+  /* IMG_2075: added by tools/auto-bouquet.js 2026-11-22 from tools/mesh/IMG_2075/. Vase 9.5 in (24.13 cm), rim at 0.31 of the file's 0.98 height, so s = 0.778 and 76 cm in all; foot axis (-0.034, 0.017). Stored meshopt-compressed. */
+  IMG_2075:{src:"img/3d/IMG_2075.glb.txt", mesh:{foot:[-0.034, 0, 0.045], h:0.98},
+    x:[-0.584, 0.687], z:[-0.453, 0.319], top:1.480, base:0.109, glass:0.468},   /* 2026-11-27 (v161): the glass was moved 2.8 cm forward (z 0.017 -> 0.045) onto the bunch's own axis, so the foot and the z bounds moved by 0.028 x 1.51 */   /* 2026-11-27: shown at the peach branches' 148 cm (x1.94 of the true 76 cm): both are 9.5 in clear egg vases with branches, so they are the same size in life, and the user asked for them to match */
+  /* IMG_7861: added by tools/auto-bouquet.js 2026-11-22 from tools/mesh/IMG_7861/. Vase 9.5 in (24.13 cm), rim at 0.4 of the file's 0.982 height, so s = 0.603 and 59 cm in all; foot axis (-0.011, -0.064). Stored meshopt-compressed. */
+  IMG_7861:{src:"img/3d/IMG_7861.glb.txt", mesh:{foot:[-0.011, 0, -0.064], h:0.982},
+    x:[-0.206, 0.219], z:[-0.192, 0.269], top:0.592, base:0.042, glass:0.241},
+  /* IMG_1076: added by tools/auto-bouquet.js 2026-11-22 from tools/mesh/IMG_1076/. Vase 9.5 in (24.13 cm), rim at 0.335 of the file's 0.981 height, so s = 0.72 and 71 cm in all; foot axis (0.02, 0.013). Stored meshopt-compressed. */
+  IMG_1076:{src:"img/3d/IMG_1076.glb.txt", mesh:{foot:[0.02, 0, 0.013], h:0.981},
+    x:[-0.348, 0.319], z:[-0.342, 0.323], top:0.706, base:0.078, glass:0.241},
+  /* IMG_2322: added by tools/auto-bouquet.js 2026-11-22 from tools/mesh/IMG_2322/. Vase 9.5 in (24.13 cm), rim at 0.34 of the file's 0.981 height, so s = 0.71 and 70 cm in all; foot axis (-0.026, -0.01). Stored meshopt-compressed. */
+  IMG_2322:{src:"img/3d/IMG_2322.glb.txt", mesh:{foot:[-0.026, 0, -0.01], h:0.981},
+    x:[-0.21, 0.247], z:[-0.22, 0.234], top:0.696, base:0.069},
+  /* IMG_5326: added by tools/auto-bouquet.js 2026-11-22 from tools/mesh/IMG_5326/. Scale set directly (same chrome handbag as IMG_6769: foot radius 8.3 cm), so s = 0.307 and 22 cm in all; foot axis (0.232, 0.001). Stored meshopt-compressed. */
+  IMG_5326:{src:"img/3d/IMG_5326.glb.txt", mesh:{foot:[0.232, 0, 0.001], h:0.727},
+    x:[-0.221, 0.079], z:[-0.105, 0.105], top:0.223, base:0.083},
+  /* IMG_0443: added by tools/auto-bouquet.js 2026-11-22 from tools/mesh/IMG_0443/. Vase 9.5 in (24.13 cm), rim at 0.36 of the file's 0.981 height, so s = 0.67 and 66 cm in all; foot axis (-0.026, -0.022). Stored meshopt-compressed. */
+  IMG_0443:{src:"img/3d/IMG_0443.glb.txt", mesh:{foot:[-0.026, 0, -0.022], h:0.981},
+    x:[-0.165, 0.182], z:[-0.162, 0.191], top:0.658, base:0.043},
+  /* IMG_2304: added by tools/auto-bouquet.js 2026-11-22 from tools/mesh/IMG_2304/. Vase 5 in (12.7 cm), rim at 0.17 of the file's 0.646 height, so s = 0.747 and 48 cm in all; foot axis (0.039, -0.057). Stored meshopt-compressed. */
+  IMG_2304:{src:"img/3d/IMG_2304.glb.txt", mesh:{foot:[0.039, 0, -0.057], h:0.646},
+    x:[-0.396, 0.337], z:[-0.217, 0.303], top:0.483, base:0.272},
+  /* IMG_9655: added by tools/auto-bouquet.js 2026-11-22 from tools/mesh/IMG_9655/. Vase 25.2 in (64.008 cm), rim at 0.46 of the file's 0.98 height, so s = 1.391 and 136 cm in all; foot axis (0.037, -0.001). Stored meshopt-compressed. */
+  IMG_9655:{src:"img/3d/IMG_9655.glb.txt", mesh:{foot:[0.037, 0, -0.001], h:0.98},
+    x:[-0.455, 0.352], z:[-0.365, 0.367], top:1.364, base:0.119},
+  /* IMG_2437: added by tools/auto-bouquet.js 2026-11-22 from tools/mesh/IMG_2437/. Vase 9.5 in (24.13 cm), rim at 0.275 of the file's 0.712 height, so s = 0.877 and 62 cm in all; foot axis (-0.007, 0.019). Stored meshopt-compressed.
+     2026-11-22 (user: the vase looked like a bucket, should be tall and slender like the pink ranunculus vase): Tripo's wide squat vase islands are dropped and the ranunculus vase (IMG_2117) is grafted at the same 9.5 in rim height (scale 0.655, rim 0.275), cleaned, and the stems carried down into it (tools/stem-fill.html); foot radius 0.057 x 0.877 = 0.050 m. */
+  IMG_2437:{src:"img/3d/IMG_2437.glb.txt", mesh:{foot:[-0.007, 0, 0.019], h:0.712},
+    x:[-0.425, 0.438], z:[-0.438, 0.404], top:0.624, base:0.050, glass:0.241},
+  /* IMG_8502: added by tools/auto-bouquet.js 2026-11-22 from tools/mesh/IMG_8502/. Scale set directly (total 55 cm as the earlier flat estimate: vase about 5.5 in, not measured), so s = 0.562 and 55 cm in all; foot axis (0.004, 0.07). Stored meshopt-compressed. */
+  IMG_8502:{src:"img/3d/IMG_8502.glb.txt", mesh:{foot:[0.004, 0, 0.07], h:0.979},
+    x:[-0.257, 0.253], z:[-0.268, 0.189], top:0.55, base:0.066, glass:0.141},
+  /* IMG_5039: added by tools/auto-bouquet.js 2026-11-22 from tools/mesh/IMG_5039/. Vase 9.5 in (24.13 cm), rim at 0.38 of the file's 0.98 height, so s = 0.635 and 62 cm in all; foot axis (0.004, -0.04). Stored meshopt-compressed. */
+  IMG_5039:{src:"img/3d/IMG_5039.glb.txt", mesh:{foot:[0.004, 0, -0.04], h:0.98},
+    x:[-0.252, 0.247], z:[-0.213, 0.264], top:0.622, base:0.053, glass:0.241},
+  /* the pink roses as a textured FBX mesh from the user (Tripo; 2026-11-04): a strap hanging off the vase and a flap
+     sticking out under the rim removed and the mesh simplified to 200k triangles (tools/prep-mesh.html, see CLAUDE.md);
+     by its 9 in vase (rim at 57.5% of the model's height) it would be 40 cm, which looked a bit small to the user: shown at
+     52 cm, the size the photo version had */
+  IMG_8188:{src:"img/3d/IMG_8188.glb.txt", mesh:{foot:[-0.0219, 0.0001, 0.0151], h:0.9834},
+    x:[-0.240, 0.263], z:[-0.244, 0.229], top:0.52, base:0.080},
+  /* a textured FBX mesh of the branches in their egg vase (from the user, 2026-11-04): mesh.foot = the centre of the
+     vase's foot and mesh.h = the model's height, in the file's own units; shown at the branches' chosen 148 cm (by its
+     9.5 in vase, whose top is at 32% of the model's height, true size would be 75 cm) */
+  /* 2026-11-15: replaced by the user's new Tripo FBX of the same branches (tools/mesh/flowering_branches2/, 1.79M triangles
+     simplified to 200k, a GLB; the old 10.5k-triangle FBX is img/3d/IMG_1700.fbx.txt, unused now). The curved branch at the back
+     hung in the air: it stopped 1.7 cm short of the branch that rises to it from the vase, at a cluster of blossoms; tools/branch-join.html
+     bridges that gap with a tapered bark tube. The model is 0.983 tall in the file's units, foot axis (-0.034, 0.004), vase rim
+     about 0.325. Still shown at the branches' chosen 148 cm. */
+  IMG_1700:{src:"img/3d/IMG_1700.glb.txt", mesh:{foot:[-0.034, 0, 0.004], h:0.983},
+    x:[-0.456, 0.558], z:[-0.508, 0.496], top:1.48, base:0.078, glass:0.429},
+  /* three red roses in the chrome handbag vase, a textured FBX mesh from the user (Tripo; 2026-11-09). Repaired by
+     tools/fix-padlock.js while it was simplified (tools/prep-mesh.html?fix=padlock): the bar Tripo put between the two
+     handles is gone and each handle is closed again from its own outer half; the roses, which floated, have stems (a
+     second small mesh with its own green texture). mesh.yaw turns it (degrees about the vase's foot) so the roses and
+     a little of the bag's quilted side face the viewer, as in the photo (a shelf off to one side of the screen is seen up
+     to 25 degrees from the side, so the turn is kept small). The vase is not measured: 27 cm in all is an estimate from the size of the roses. */
+  IMG_6769:{src:"img/3d/IMG_6769.glb.txt", mesh:{foot:[-0.2339, 0, -0.1166], h:0.9337, yaw:12},
+    x:[-0.061, 0.216], z:[-0.085, 0.147], top:0.27, base:0.083},
+  /* blush and red roses with yellow daisies and blue sprigs in a clear glass vase: a textured FBX mesh from the user (Tripo;
+     2026-11-09), made from the lower bouquet of the 1 Nov 2026 photo. Tripo had squashed the vase (about 0.16 across in x
+     but 0.10 in z, with a thin seam fin at each end of the x axis): tools/fix-vase.js, run by tools/prep-mesh.html?fix=vase,
+     stretches everything below the rim back to a round vase (radius of its widest direction at each height) and fades
+     out above the rim. The vase is 9.5 in (24 cm), measured by the user, and its rim stands
+     at 48% of the model's height, so 49 cm in all. The foot's axis is at (0.019, -0.004) in the file's units. */
+  "6E0D35F1":{src:"img/3d/6E0D35F1.glb.txt", mesh:{foot:[0.019, 0, -0.004], h:0.981},
+    x:[-0.191, 0.171], z:[-0.210, 0.214], top:0.493, base:0.055, glass:0.237},
+  /* mixed tulips in a yellow woven vase, a textured FBX mesh from the user (Tripo; 2026-11-09), from the 29 Mar 2026 photo
+     IMG_2492; no repair needed (tools/prep-mesh.html?fix=bake only bakes the node transforms), 200k triangles. The vase is
+     9 in (22.9 cm), the user's measurement; its rim is at 0.358 of the model's 0.802 height (cut with a clipping plane in the
+     viewer), so 51 cm in all. The foot's axis is at (-0.0085, 0.041) in the file's units (centre of the vase's x and z extent). */
+  IMG_2492:{src:"img/3d/IMG_2492.glb.txt", mesh:{foot:[-0.0085, 0, 0.041], h:0.8016},
+    x:[-0.301, 0.312], z:[-0.340, 0.287], top:0.512, base:0.065},
+  /* the "pumpkin on a stick" branches in a cut-crystal vase, a textured FBX mesh from the user (Tripo; 2026-11-09), from the
+     2023-09-30 photo IMG_5580; no repair needed (prep-mesh.html?fix=bake only bakes the node transforms), 200k triangles.
+     The vase is 9 in (22.9 cm), the user's measurement; its rim is at 0.431 of the model's 0.980 height (clipping planes in
+     the viewer), so 52 cm in all (the flat photo version had been guessed at 75 cm). The foot's axis is (-0.038, -0.012). */
+  IMG_5580:{src:"img/3d/IMG_5580.glb.txt", mesh:{foot:[-0.038, 0, -0.012], h:0.9800},
+    x:[-0.094, 0.135], z:[-0.084, 0.097], top:0.520, base:0.047, glass:0.229},
+  /* orange tulips in a white vase, a textured FBX mesh from the user (Tripo; 2026-11-10), from the close-up photos IMG_2058/59
+     (3 Apr 2022; they show no vase). Tripo made only the back of the vase (an opaque white wall around about 270 degrees)
+     and left the front open: tools/fix-vasehalf.js (prep-mesh.html?fix=vasehalf) mirrors that wall across the plane through
+     the vase's axis to make a whole vase, and pulls stems that reached through it back inside. The vase is 9.5 in
+     (24.1 cm), the user's measurement; its rim is at 0.4185 of the model's 0.979 height, so 56.5 cm in all. The foot's axis
+     is (-0.007, -0.034) in the file's units. */
+  IMG_2058:{src:"img/3d/IMG_2058.glb.txt", mesh:{foot:[-0.007, 0, -0.034], h:0.9793},
+    x:[-0.235, 0.243], z:[-0.168, 0.207], top:0.565, base:0.054},
+  /* the red and white long stem roses in the gold vase: a textured FBX mesh from the user (Tripo; 2026-11-11), from the photo
+     IMG_6376. The photo has only red roses and white roses, but Tripo painted several heads half and half: tools/fix-roses.js
+     (prep-mesh.html?fix=roses) finds each head, gives it the colour most of its petals have and repaints the texture under
+     all of it (see CLAUDE.md). The vase is the same size as the long stem roses' (IMG_9655: 64 cm, a cylinder); its rim is at
+     0.485 of the model's 0.981 height, so 129 cm in all. The foot's axis is (-0.019, -0.018) in the file's units. */
+  IMG_6376:{src:"img/3d/IMG_6376.glb.txt", mesh:{foot:[-0.019, 0, -0.018], h:0.9808},
+    x:[-0.403, 0.453], z:[-0.385, 0.433], top:1.294, base:0.129},
+  /* the Pink Puma roses in a clear glass vase (12 Sep 2026 photo IMG_6585; the model was made from a reference picture the user supplied), a textured FBX mesh from the user (Tripo; 2026-11-11,
+     tools/mesh/flower_bouquet2/); the photo has red roses with fine pale streaks, like the handbag roses). Tripo made the vase's back as an opaque white wall and left the front out:
+     tools/fix-vaseglass.js (prep-mesh.html?fix=vaseglass) drops that wall and builds a see-through shell (a second mesh named
+     "glass": outer and inner wall, rim, water surface at 25 cm of 40, thick base) from its measured profile, and pulls stems that
+     reached through it back inside; the loader keeps a mesh named "glass" as a transparent physical material (20% opaque).
+     tools/recolor.html (keep=1) adds the fine streaks to Tripo's red-orange. The vase is 9 in (22.9 cm, confirmed by the user); its
+     rim is at 0.409 of the model's 0.979 height, so 56 cm in all. The foot's axis is (-0.016, -0.031) in the file's units. */
+  "IMG_6585":{src:"img/3d/IMG_6585.glb.txt", mesh:{foot:[-0.016, 0, -0.031], h:0.979},
+    x:[-0.211, 0.229], z:[-0.208, 0.244], top:0.56, base:0.062, glass:0.229},
+  /* peach and yellow tulips in a cobalt blue swirl glass vase, a textured FBX mesh from the user (Tripo; 2026-11-12), from the
+     9 Mar 2021 photo IMG_1460 (only the top of the vase shows in it); no repair needed (prep-mesh.html?fix=bake only bakes the
+     node transforms), 200k triangles. The vase looks like the peony's blue swirl vase (IMG_2239, 10 in), so it is taken as 10 in
+     (25.4 cm; not given by the user, to be confirmed); its rim is at 0.51 of the model's 0.980 height (colour window of
+     an-vase.html), so 49 cm in all. The foot's axis is (-0.038, 0.002) in the file's units. */
+  IMG_1460:{src:"img/3d/IMG_1460.glb.txt", mesh:{foot:[-0.038, 0, 0.002], h:0.9801},
+    x:[-0.113, 0.150], z:[-0.119, 0.117], top:0.488, base:0.052, glass:0.254},
+  /* white roses with yellow freesia and purple iris in a plain glass cylinder, a textured FBX mesh from the user (Tripo;
+     2026-11-13), from the 22 Sep 2023 photo IMG_5475. Repaired by tools/vase-edit.html (on the finished GLB, not in
+     prep-mesh): the leaves and buds that stuck out through Tripo's glass wall below the rim are dropped, the wall's own
+     thick base is dropped, but the wall itself stays inside the new glass (its painted stems are the stems seen from the side
+     and back; dropping its clear parts left gaps in them), narrow leaf pieces left floating around the rim are dropped too,
+     and a clean see-through cylinder (a mesh named "glass", fitted by least squares to the stem panels: axis (-0.031,
+     -0.0331), radius 0.134, from the shelf to the rim
+     at 0.38 of the model's 0.981 height, water at 0.29) takes the wall's place, so stems and glass line up from every side. An earlier, heavier edit (flat green patches and foliage above the rim removed) left gaps
+     in the stems and was undone. The vase is 9.5 in (24.1 cm, the user's measurement), so 62 cm in all.
+     2026-11-25: still a plain glass cylinder (the user did not want crystal), rebuilt on the axis the bunch really has at the rim (circle fit of its footprint: (-0.030, -0.070),
+     radius 0.105; the old axis was 0.037 off in z), radius 0.125, with 38 stems taken from where the bunch is at the rim, in three greens, filling the glass. */
+  IMG_5475:{src:"img/3d/IMG_5475.glb.txt", mesh:{foot:[-0.030, 0, -0.070], h:0.981},
+    x:[-0.228, 0.265], z:[-0.207, 0.295], top:0.623, base:0.073, glass:0.241},
+  /* pink ranunculus in the scalloped cut-crystal vase, a textured FBX mesh from the user (Tripo; 2026-11-13), from the
+     7 Mar 2026 photo IMG_2117 (the tulips in the silver bag beside it are not part of the model); no repair needed
+     (prep-mesh.html?fix=bake only bakes the node transforms), 200k triangles. The vase looks like the tulips' and feverfew's
+     cut-crystal vase (9.5 in, measured by the user), so it is taken as 9.5 in (24.1 cm); clipping planes put the scalloped rim
+     at 0.43 of the model's 0.978 height, so 55 cm in all. The foot's axis is (0.026, -0.034) in the file's units (centre of the
+     pale glass's x and z extent near the foot, tools/an-vase.html). */
+  IMG_2117:{src:"img/3d/IMG_2117.glb.txt", mesh:{foot:[0.026, 0, -0.034], h:0.978},
+    x:[-0.197, 0.167], z:[-0.159, 0.197], top:0.549, base:0.049, glass:0.241},
+  /* red roses with baby's breath and eucalyptus in the tall silver mercury-glass cylinder, a textured FBX mesh from the user
+     (Tripo; 2026-11-13), from the 9 Nov 2024 photo IMG_4236 (flat version guessed 72 cm); no repair needed
+     (prep-mesh.html?fix=bake only bakes the node transforms), 200k triangles. The user: the vase is the same size as the gold
+     one (IMG_6376's: rim at 0.485 of its 129.4 cm = 62.8 cm); here the rim is at 0.485 of the model's 0.979 height
+     (tools/an-vase.html, pale window), so 127 cm in all. The foot's axis is (-0.038, 0.0035) in the file's units. */
+  IMG_4236:{src:"img/3d/IMG_4236.glb.txt", mesh:{foot:[-0.038, 0, 0.0035], h:0.9789},
+    x:[-0.450, 0.548], z:[-0.413, 0.403], top:1.268, base:0.127},
+  /* orange, yellow and pink roses with eucalyptus in a clear egg-shaped glass vase, a textured FBX mesh from the user (Tripo;
+     2026-11-14), from the 30 May 2026 photo IMG_5118 (taken from above; the vase does not show). Tripo made the vase's back as
+     an opaque white wall and left the front open, with stems poking out at the sides: tools/fix-vaseglassq.js
+     (prep-mesh.html?fix=vaseglassq&vax=0.002&vaz=-0.059&vtop=0.415&vdrop=0.49&vwater=0.24&vpull=0.075&vstems=26&vflare=0.12)
+     drops that wall and builds a see-through glass shell (a mesh named "glass") from its measured profile. Tripo's stems inside
+     the glass were flat panels with gaps, so they are dropped and 26 round stems are built from the neck to the floor
+     (vstems), and the old flared lip above the new rim goes too (vflare). The flowers floated free of any stem, so
+     tools/stem-up.html then grows a round stem from the top of a vase stem up to each of the 94 flower heads. The user gave the vase as 9.5 in (24.1 cm); its rim
+     is at 0.415 of the model's 0.982 height, so 57 cm in all. The foot's axis is (0.002, -0.059) in the file's units. */
+  IMG_5118:{src:"img/3d/IMG_5118.glb.txt", mesh:{foot:[0.002, 0, -0.059], h:0.982},
+    x:[-0.237, 0.234], z:[-0.170, 0.239], top:0.571, base:0.043, glass:0.241},
+  /* the coral peony as a textured FBX mesh from the user (Tripo; 2026-11-09; three pink peonies in the blue swirl vase),
+     no repair needed (prep-mesh.html?fix=bake only bakes the node transforms), 200k triangles. The vase is 10 in (25.4 cm),
+     as the user measured; its rim is at 0.551 of the model's 0.980 height (clipping planes in the viewer), so true size would
+     be 45 cm in all, but the user found that too small and chose the flat version's 72 cm (so the vase shows 40 cm, like
+     the peach branches, which are also shown larger than true by choice). The foot's axis is (0.011, 0).
+     The glass is blue, so it casts a lighter shadow. */
+  IMG_2239:{src:"img/3d/IMG_2239.glb.txt", mesh:{foot:[0.011, 0, 0.000], h:0.9796},
+    x:[-0.322, 0.305], z:[-0.286, 0.286], top:0.72, base:0.064, glass:0.405},
+  /* the feverfew and Shasta daisy in the cut-crystal vase, a textured FBX mesh from the user (Tripo; 2026-11-14), from the
+     30 Jun 2021 photo IMG_4267 (replaces the flat cut-out of it). Tripo left two big flat cream-grey discs at the back of the
+     bunch (27 UV islands of that colour): tools/daisy-fix.html takes them away and grows 14 flowers in their place, copies of
+     the bunch's own small daisy heads on new round stems from the neck (7 on each side), after prep-mesh.html exported the
+     FBX plain (tris=200000). The user also asked for the green mass in the middle of the bunch to go: a hollow barrel of dark
+     stem texture (radius 0.12-0.18, from the rim up to 0.8) made of 316 wide-strip UV islands, dropped with ?shell=1; 26 daisy
+     heads that hung on it got new stems from the neck. The loose stems left ending in mid-air (35: stems whose lower
+     ends stopped 5-20 cm above the rim where the barrel had been, plus the drooping white daisy's, island 40) got round tubes
+     from their lower end into the vase's mouth (?loose=40&extl=0.04&extw=0.06&extn=4&extymax=0.66), in the stems' own colour. The vase is the same cut-crystal one as the ranunculus and the tulips (9.5 in, measured by the
+     user: rim at 0.442 of the model's 0.981 height, 45% as there), so 53.5 cm in all. The foot's axis is (-0.017, -0.019) in the
+     file's units (centre of the pale glass's x and z extent, 0 to 30 cm). */
+  IMG_4267:{src:"img/3d/IMG_4267.glb.txt", mesh:{foot:[-0.017, 0, -0.019], h:0.981},
+    x:[-0.246, 0.265], z:[-0.222, 0.239], top:0.535, base:0.052, glass:0.241},
+  /* the dahlias in the green glass bow vase, a textured FBX mesh from the user (Tripo; 2026-11-14, tools/mesh/flower_bouquet6/),
+     from the 12 Sep 2026 photo IMG_6584 (replaces the flat cut-out of it); no repair needed, 200k triangles (prep-mesh.html
+     plain). Tripo painted the orange dahlias in shade a muddy brown-orange: tools/vibrance.html (on the finished GLB) moves the
+     orange texels (hue 6-40, not the stems or shadows) halfway toward saturation 0.8, value 0.95 and hue 22, as the photo's
+     orange dahlia is; the pink, white and crimson ones and the greens are untouched. The vase is 9 in (22.9 cm, the user's
+     measurement); its scalloped rim is at 0.402 of the model's 0.982 height (clipping planes in the viewer), so 56 cm in all.
+     The foot's axis is (-0.016, 0.016) in the file's units (centre of the foot's x and z extent). */
+  IMG_6584:{src:"img/3d/IMG_6584.glb.txt", mesh:{foot:[-0.016, 0, 0.016], h:0.982},
+    x:[-0.187, 0.205], z:[-0.185, 0.167], top:0.558, base:0.056, glass:0.229},
+  /* the dome of a hundred red roses over a tall clear cylinder vase, a textured FBX mesh from the user (Tripo; 2026-11-14,
+     tools/mesh/bouquet_roses1/), from the 28 Mar 2026 photo IMG_2457 (replaces the flat cut-out; the vase does not show in the
+     photo). Tripo made the cylinder as an opaque white wall around the back half only (the front open), centred 3 cm behind
+     the stem bundle, with the stems under the water drawn spread wide (refraction) and a kink at the water line, so stems and
+     vase did not line up: tools/stem-vase.html (on the finished GLB) drops the wall and its seam edges and builds a see-through
+     cylinder (a mesh named "glass", radius 0.112, rim at 0.668, water at 0.285) on the stems' own axis (-0.005, 0.022), and
+     pulls the underwater stems in to 78% so they meet the bundle above. The vase was said to be as tall as the gold and silver
+     cylinders (62.8 cm), which gives 92 cm in all (rim at 0.668 of 0.979), but the user twice found the roses smaller than those of
+     the other long stem rose bouquets (the silver one's heads are about 1.3x as wide on the shelf), so it is shown 1.5x larger:
+     140 cm in all (vase about 96 cm, 32 cm across). tools/stem-vase.html also lengthened the stems that stopped above the
+     floor down to it (&floor=0.02), replaced Tripo's underwater stem pieces (cut at the water line) by extensions of the stems
+     above them (&lowdrop=0.31), and levelled the dome's slanted skirt (&lvl=0.66,-0.75,0.34: the front-left roses hung 14 cm
+     lower than the back-right ones). */
+  IMG_2457:{src:"img/3d/IMG_2457.glb.txt", mesh:{foot:[-0.005, 0, 0.022], h:0.979},
+    x:[-0.357, 0.369], z:[-0.393, 0.341], top:1.15, base:0.131, glass:0.784},   /* 2026-11-29: the user found 140 cm a bit too big: shown at 115 cm (x0.821), rose heads now close to those of IMG_7681's (110 cm) */
+  /* the red roses, goldenrod and cream carnations in an egg-shaped glass vase, a textured FBX mesh from the user (Tripo;
+     2026-11-14, tools/mesh/floral_bouquet2/), taken as the 1 Dec 2021 photo IMG_8843 (replaces its flat cut-out). Tripo made the
+     vase as a cloudy grey crumpled wall around the back, open at the front, with the stems tied in a bunch at the open side, so
+     stems and vase did not line up. tools/stem-vase.html (on the finished GLB) drops the wall: 30 UV islands of its grey (found
+     with daisy-fix.html __list/__grey; dropping by radius or by colour tore the stems, which are painted grey under the water too)
+     and builds a see-through egg (&prof, a mesh named "glass", no water surface) 1.5 cm wider than the wall, centred on the
+     stems' own axis (-0.005, 0.038), where the bunch stands (the wall's old centre was 9 cm behind it). The vase is 9.5 in
+     (24.1 cm, the user): its rim is at 0.40 of the model's 0.981 height, so 59 cm in all. The foot's axis is (-0.005, 0.038)
+     in the file's units. */
+  IMG_8843:{src:"img/3d/IMG_8843.glb.txt", mesh:{foot:[-0.005, 0, 0.038], h:0.981},
+    x:[-0.250, 0.256], z:[-0.245, 0.199], top:0.593, base:0.065, glass:0.242},
+  /* purple veronica and yellow button flowers in a clear egg vase (IMG_1106, 27 Feb 2022), a textured FBX mesh from the user
+     (Tripo; 2026-11-15, tools/mesh/flower_bouquet7/; replaces the flat cut-out). Tripo made the vase an opaque white-grey wall
+     around the back (open at the front), with the stems under the water spread and cut at the water line. tools/stem-vase.html
+     (on the finished GLB) drops the wall (&vasepale: 43 pale grey islands), builds a see-through egg from its measured outline
+     (no water surface), and carries the stems above the water down to the floor in new round tubes. The vase height was not
+     given at first; the user then said 9.5 in, 24.1 cm): its rim is at 0.395 of the file's 0.982 height, so 60 cm in all. The foot's
+     axis is (0.005, -0.006) in the file's units. */
+  IMG_1106:{src:"img/3d/IMG_1106.glb.txt", mesh:{foot:[0.005, 0, -0.006], h:0.982},
+    x:[-0.207, 0.200], z:[-0.210, 0.217], top:0.600, base:0.059, glass:0.241},
+  /* white daisies, dark red spray roses and pink statice in a clear cylinder vase (IMG_4766, 26 Aug 2023; the photo is from above and
+     shows no vase), a textured FBX mesh from the user (Tripo; 2026-11-15, tools/mesh/flower_bouquet8/). Tripo's mistakes, fixed:
+     (1) a vase painted as an opaque white back wall with a dark ring at the water line: tools/stem-vase.html drops the wall
+     (&vasepale) and the 11 flat dark pieces of the water surface and builds a see-through cylinder (axis (0.035, -0.010), radius
+     0.104, rim 0.335); the stems under the water were intact; (2) 37 big flat near-black leaf-like ellipses sticking out of the bunch
+     (UV islands with mean rgb under 52,45,40 and area over 15e-4 above y 0.48; dropped with &dropisl); (3) it modelled none of the
+     pink statice: tools/statice.html adds 17 sprays (a second mesh named "statice" with its own 128x32 texture: pink and wire-brown
+     swatches): thin wire stems leaving the bunch at the neck and arching out round it, with branchlets ending in clusters of
+     tiny pink pentagon flowers (about 1900 flowers, double-sided, 25k triangles). (4) Tripo ended the vase far below the flowers
+     (rim 0.335, flowers from 0.46, the stems between painted near black): at the user's request the glass now rises to 0.445, just
+     under the lowest roses (the dark stem islands between 0.30 and 0.47 are recoloured with an olive texel: stem-vase.html
+     &greenup). The vase is 9 in (22.9 cm, the user): 0.445 of the file's 0.98 height, so 50 cm in all. */
+  IMG_4766:{src:"img/3d/IMG_4766.glb.txt", mesh:{foot:[0.035, 0, -0.010], h:0.980},
+    x:[-0.238, 0.217], z:[-0.200, 0.199], top:0.503, base:0.053, glass:0.229},
+  /* peach roses, magenta chrysanthemums, lily buds and statice in a clear egg vase (IMG_0844, 15 Feb 2022; replaces its flat cut-out),
+     a textured FBX mesh from the user (Tripo; 2026-11-15, tools/mesh/flower_bouquet9/). Tripo's mistakes: (1) the vase was an opaque
+     pointed shell around the back (front open) with a ring at the water line, standing 11.5 cm BEHIND the stems (wall axis
+     (-0.008, -0.118), stems at (-0.03, -0.04)), (2) the bunch leaned forward off it (flower head centre z +0.05). tools/stem-vase.html:
+     &vasepale drops the wall, a see-through egg (&prof) is built on the stems' axis (-0.030, -0.030) with its rim at 0.37, &shear=0.30,0.52,0,-0.06
+     bends everything above y 0.30 back by 6 cm (full at 0.52) so the head stands over the vase, &dropin=0.27 cuts the broken underwater
+     stems and &ell=1 continues the 9 stems that were left in the neck to the floor. The vase height was not given: assumed 9 in
+     (22.9 cm; to be confirmed): the rim is at 0.37 of the file's 0.978 height, so 60 cm in all (the flat version was 58 cm). */
+  IMG_0844:{src:"img/3d/IMG_0844.glb.txt", mesh:{foot:[-0.030, 0, -0.030], h:0.978},
+    x:[-0.201, 0.238], z:[-0.224, 0.187], top:0.604, base:0.045, glass:0.229},
+  /* orange ranunculus and marigolds with lavender roses in a cut-crystal vase (IMG_6146, 27 Oct 2023; replaces its flat cut-out),
+     a textured FBX mesh from the user (Tripo; 2026-11-15, tools/mesh/flower_bouquet10/): a good model; the only edit is the removal
+     of a tiny sliver of glass sticking out of the vase's right edge (two UV islands, 1333 and 1335, 79 faces, at r 0.159 from the
+     vase axis against the wall's 0.152; island-drop.html ?drop=1333,1335). The crystal is baked into Tripo's texture (no glass mesh).
+     Exported with tris=150000 (not 200000) to save space. The vase is the same cut-crystal vase as the pink ranunculus' (IMG_2117),
+     9.5 in (user): its rim is at 0.43 of the file's 0.981 height (0.43 in IMG_2117 too), so 55 cm in all. */
+  IMG_6146:{src:"img/3d/IMG_6146.glb.txt", mesh:{foot:[-0.001, 0, -0.033], h:0.981},
+    x:[-0.227, 0.228], z:[-0.162, 0.199], top:0.551, base:0.058, glass:0.241},
+  /* orange and cream spray roses with orange and yellow chrysanthemums in a tall diamond-cut crystal vase (IMG_7200, 24 Oct 2026),
+     a textured FBX mesh from the user (Tripo; 2026-11-15, tools/mesh/flower_bouquet11/), 'repair it'. Exported with tris=130000. The vase
+     is Tripo's own diamond-cut crystal wall, KEPT (an earlier version replaced it with plain clear glass; the user said it was fine and
+     only a small chunk was missing). The chunk: at the front, upper wall, a piece of wall (UV island 620 and its neighbour 1148, y 0.26-0.38,
+     about 56-131 degrees round the axis (0.018, -0.016)) carries a see-through texture with the stems baked in, so it looked like a bite out of
+     the vase, with a loose inner sheet (666) behind it and a small true hole at about 122-138 degrees. tools/wall-copy.html drops 620, 666 and
+     1148 and fills the stretch with copies of the front-right wall (donor sector -56..36 degrees turned 85, and -22..22 turned 127, from y 0.26
+     up to the rim lip, same uv): the rim is level at 0.405 again. (A drawn diamond-cut strip over it, a second mesh named "crystalpatch", was
+     tried and the user rejected it: this frosted-crumple fill is the accepted version.) Nothing else was changed: the stems and the flowers
+     are the original.
+     The vase is 9 in (22.9 cm, the user): rim 0.405 of the file's 0.982 height, so 55 cm in all. */
+  IMG_7200:{src:"img/3d/IMG_7200.glb.txt", mesh:{foot:[0.018, 0, -0.016], h:0.982},
+    x:[-0.239, 0.218], z:[-0.202, 0.220], top:0.554, base:0.031, glass:0.229},
+  /* red and white carnations with pink and orange tulips in a tall cut-crystal vase (IMG_0458, 8 Mar 2023), a textured FBX mesh from the
+     user (Tripo; 2026-11-17, tools/mesh/flower_bouquet12/). One connected mesh, clear vase, flowers aligned: nothing repaired. Node rotation
+     baked (tools/bake-node.html). The vase is 9.5 in (24.1 cm, "same height as the ranunculus vase"): rim read at about 0.468 of the file's
+     0.981 height (texel scan of the wall, 0.467-0.471), so 51 cm in all. Full detail (120,000 triangles, 2048 px texture), stored
+     meshopt-compressed like every model file (tools/compress-glb.html). */
+  IMG_0458:{src:"img/3d/IMG_0458.glb.txt", mesh:{foot:[-0.005, 0, 0.004], h:0.981},
+    x:[-0.198, 0.203], z:[-0.176, 0.172], top:0.506, base:0.039, glass:0.241},
+  /* red roses in a diamond-cut crystal vase (id IMG_2049, 3 Apr 2022: the middle bouquet of that photo; I picked it, the user confirmed), a textured FBX
+     mesh from the user (Tripo; 2026-11-22, tools/mesh/flower_bouquet14/, exported tris=200000&perm=1). Clear lattice vase, stems inside, nothing
+     repaired. The vase is 9.5 in (the user, 24.1 cm): rim ring read at about 0.465 of the file's 0.982 height (ring of pale corners at y 0.46-0.47),
+     so s = 0.519 and 51 cm in all; foot axis (0.002, -0.009). Stored meshopt-compressed (tools/compress-glb.html). */
+  IMG_2049:{src:"img/3d/IMG_2049.glb.txt", mesh:{foot:[0.002, 0, -0.009], h:0.982},
+    x:[-0.194, 0.191], z:[-0.165, 0.174], top:0.510, base:0.046, glass:0.241},
+  /* white lisianthus in a blue two-handled jug (IMG_6532, 7 Sep 2026, the existing album entry; replaces its flat 55 cm cut-out), a textured FBX mesh
+     from the user (Tripo; 2026-11-22, tools/mesh/flower_bouquet15/, exported tris=200000&perm=1). Opaque glazed jug, nothing repaired, so no glass mesh.
+     The jug is 8 in (the user, 20.3 cm) from foot to rim: rim at 0.488 of the file's 0.982 height (the jug's blue texels end at y 0.49; neck
+     flares from 0.44), so s = 0.4164 and 41 cm in all; foot (-0.007, 0.008) from the base's extents. Stored meshopt-compressed. */
+  IMG_6532:{src:"img/3d/IMG_6532.glb.txt", mesh:{foot:[-0.007, 0, 0.008], h:0.982},
+    x:[-0.108, 0.114], z:[-0.103, 0.096], top:0.409, base:0.062},
+  /* leucadendron and safflower in a cut-crystal vase (IMG_7841, 16 Oct 2021; replaces its flat cut-out), a textured FBX mesh from the user
+     (Tripo; 2026-11-19, tools/mesh/flower_bouquet13/, exported tris=200000&perm=1, no node rotation needed). Tripo made the vase a tangle of
+     white wires: those islands are dropped (tools/island-drop.html, 596 grey islands below y 0.42) and a cut-crystal glass vase is built
+     instead. FINAL (user: "make the crystal vase look more similar to the pink ranunculus vase"): the ranunculus vase itself is copied over,
+     scaled 0.849 (tools/vase-graft.html: the outer wall of IMG_2117's vase, its greens pulled to grey, its own small texture, a mesh named "vase"),
+     and the two leafy branches that Tripo left without stems got tubes down into the vase (tools/stem-add.html comp=1,2 radmax=0.0065). The
+     earlier built-glass version (tools/stem-vase.html &cut=14,0.054,0.016,0.04,0.006&wall=0.02: a lattice of raised diamond facets (grooves 0.016 in, apexes 0.006 out, in file units; made stronger on request), flat-shaded, on a 9.5 in egg-straight profile, axis
+     (-0.035,-0.040), rim 0.365 of the file's 0.978 height, no water surface). The stems and leaves are the original. Vase 9.5 in (the user): 65 cm in all. */
+  IMG_7841:{src:"img/3d/IMG_7841.glb.txt", mesh:{foot:[-0.035, 0, -0.040], h:0.978},
+    x:[-0.259, 0.306], z:[-0.241, 0.294], top:0.646, base:0.049, glass:0.241},
+};
+const BOUQUETS = [
+  ["IMG_8188","Pink roses","2019-06-19",52,947,894,.496,.128],
+  /* shown larger than true size (78 cm from its 9.5 in vase) by choice, so it fills a tall cubby */
+  ["IMG_1700","Flowering peach branches","2021-03-18",148,681,877,.519,.116],
+  ["IMG_2239","Coral peony","2021-04-19",72,698,962,.551,.193],
+  ["IMG_2437","Flamed and blush tulips","2021-05-06",62,501,360,0.496,0.202],
+  ["IMG_4267","Feverfew and Shasta daisy","2021-06-30",53,361,376,.476,.188],
+  ["IMG_7841","Leucadendron and safflower","2021-10-16",81,1112,891,.481,.086],
+  ["IMG_8502","A bright mixed bouquet","2021-11-13",55,448,496,0.531,0.281],
+  ["IMG_8843","Orange roses and goldenrod","2021-12-01",59,344,402,.512,.157],
+  ["IMG_9069","Winterberry and hypericum","2021-12-12",70,744,897,.478,.241],
+  ["IMG_0844","Peach roses and lilies","2022-02-15",60,313,432,.47,.27],
+  ["IMG_1106","Purple and yellow wildflowers","2022-02-27",60,894,863,.475,.098],
+  ["IMG_2049","Red roses in a crystal vase","2022-04-03",51,420,542,.495,.205],
+["IMG_2058","Orange tulips","2022-04-03",56,661,788,.479,.207],
+  ["IMG_4766","White daisies, red roses and pink statice","2023-08-26",50,355,390,.533,.22],
+  ["IMG_5580","Pumpkin on a stick","2023-09-30",75,488,898,.429,.383],
+  ["IMG_6146","Ranunculus, marigolds and lavender roses","2023-10-27",55,355,420,.497,.217],
+  ["IMG_6376","Red and white long stem roses","2023-11-10",129,467,893,.457,.34],
+  ["IMG_8939","Pink and red roses with lilies","2024-02-16",62,834,903,.493,.085],
+  ["IMG_9533","Red and coral roses with freesia","2024-03-17",50,813,862,.498,.1],
+  ["IMG_9655","Long stem red roses","2024-03-28",136,355,609,0.576,0.285],
+  ["IMG_9988","Pink orchids","2024-04-12",50,735,931,.52,.197],
+  ["IMG_4236","Red roses and baby's breath","2024-11-09",127,360,425,.454,.214],
+  ["IMG_5326","Red tulips in a woven silver vase","2025-01-20",22,520,415,0.704,0.535],
+  ["IMG_7039","Wildflowers in a cream urn","2025-03-08",70,614,887,.522,.308],
+  ["IMG_2117","Pink ranunculus in a crystal vase","2026-03-07",55,288,446,.538,.243],
+  ["IMG_2457","A dome of a hundred red roses","2026-03-28",115,286,463,.492,.362],
+  ["IMG_6532","White lisianthus in a blue jug","2026-09-07",41,337,639,.47,.466],
+  ["IMG_6584","Dahlias","2026-09-12",56,304,443,.472,.26],
+  ["IMG_6769","Pink Puma roses in a silver handbag vase","2026-10-01",27,783,900,.337,.418],
+  ["IMG_7200","Orange spray roses and chrysanthemums","2026-10-24",55,341,402,.523,.126],
+  ["IMG_0458","Red carnations and pink tulips","2023-03-08",51,336,409,.503,.202],
+  ["6E0D35F1","Blush and red roses with yellow daisies","2026-11-01",49,621,790,.512,.254],
+  ["IMG_2492","Mixed tulips in a yellow vase","2026-03-29",51,805,622,.463,.164],
+  ["IMG_6585","Pink Puma roses in a glass vase","2026-09-12",56,425,572,.512,.247],
+  ["IMG_1460","Peach and yellow tulips in a blue vase","2021-03-09",49,266,503,.415,.335],
+  ["IMG_5475","White roses with yellow freesia and iris","2023-09-22",62,316,400,.489,.27],
+  ["IMG_5118","Orange, yellow and pink roses with eucalyptus","2026-05-30",57,353,402,.497,.174],
+  ["IMG_2075","White blossom branches","2021-04-14",76,471,561,0.45,0.161],
+  ["IMG_2322","Craspedia and ranunculus","2021-04-25",70,381,562,0.433,0.273],
+  ["IMG_7861","Red and peach roses","2022-11-11",59,361,514,0.49,0.227],
+  ["IMG_0443","Mimosa and iris","2023-03-08",66,317,620,0.456,0.249],
+  ["IMG_1076","Sunflowers and asters","2023-05-01",71,446,466,0.526,0.173],
+  ["IMG_5039","Yellow chrysanthemums and orange roses","2023-09-02",62,411,507,0.496,0.165],
+  ["IMG_2304","Pink orchids in pots","2026-03-17",48,539,368,0.591,0.195],
+  ["fb17","White carnations, craspedia and sea holly","2026-11-27",57,516,473,0.484,0.099],
+  ["IMG_7681","A hundred long stem red roses with a bow","2026-11-10",110,496,441,0.486,0.19]
+].filter(([id]) => SHOWN.includes(id))
+  .map(([id, name, date, cm, w, h, bx, vw], i) => {
+    const q = {id, name, date, cm, w, h, bx, vw, i}, m = MODELS[id];
+    /* a bouquet with a 3D model is sized and placed by the model (its still picture, img/s, is framed by the same numbers) */
+    if (m){ const mw = m.x[1] - m.x[0]; q.m = m;
+      Object.assign(q, {cm:m.top*100, w:mw*1000, h:m.top*1000, bx:-m.x[0]/mw, vw:2*m.base/mw}); }
+    return q;
+  });
+/* one 1x1 cubby is 75 cm across, so 2-wide and 2-tall boxes are 150 cm */
+const CUBBY_CM = 75;
+/* v170: a phone or tablet cannot hold every model at once (its browser ran out of memory while scrolling, went black and reloaded at the top). There the shelf
+   shows still pictures of the models (img/s, drawn from them by tools/shelf-cutouts.js), and a model loads only when its bouquet is opened, one at a time.
+   ?lite=1 or ?lite=0 forces either way, for checks. */
+const LITE = (() => { const f = new URLSearchParams(location.search).get("lite"); return f !== null ? f !== "0" : matchMedia("(pointer: coarse)").matches; })();
+const fmtDate = s => new Date(s + "T12:00:00").toLocaleDateString("en-GB", {day:"numeric", month:"long", year:"numeric"});
+
+/* v176: the wall is hung by hand, as in a gallery. Not by colour or date: each large arrangement has a neighbourhood of pieces that complement it (white and green
+   round the hundred roses with the bow, which the user wants top left; blush and blue glass round the white blossom, yellow with purple and green by the silver vase, gold and dark foliage by the gold one, peach round
+   the peach branches). The three densest red pieces stand at the top, the middle and the end; no straight seam runs far.
+   [id, column, row, boxes wide, boxes tall], for a wall 6 boxes wide (computers) and 3 wide (phones). A bouquet not listed here is added in rows under the hang. */
+const HANGS = {
+  6:[
+    ["IMG_7681",0,0,2,2],["IMG_6532",2,0,1,1],["IMG_2117",3,0,1,1],["IMG_1460",4,0,1,1],["IMG_5475",5,0,1,1],["IMG_4766",2,1,1,1],
+    ["fb17",3,1,2,1],["IMG_8188",5,1,1,1],["IMG_0443",0,2,1,1],["IMG_6584",1,2,1,1],["IMG_2304",2,2,2,1],["IMG_2075",4,2,2,2],
+    ["IMG_0844",0,3,1,1],["IMG_2239",1,3,2,1],["IMG_6769",3,3,1,1],["IMG_4236",0,4,2,2],["IMG_1076",2,4,2,1],["IMG_1106",4,4,1,1],
+    ["IMG_5039",5,4,1,1],["IMG_2322",2,5,1,1],["IMG_9655",3,5,2,2],["IMG_7200",5,5,1,1],["IMG_5326",0,6,1,1],["IMG_6585",1,6,1,1],
+    ["IMG_5580",2,6,1,1],["IMG_7841",5,6,1,1],["IMG_2058",0,7,1,1],["IMG_2437",1,7,2,1],["IMG_7861",3,7,1,1],["IMG_1700",4,7,2,2],
+    ["IMG_6376",0,8,2,2],["IMG_5118",2,8,2,1],["IMG_2492",2,9,1,1],["IMG_2457",3,9,2,2],["IMG_8843",5,9,1,1],["IMG_8502",0,10,1,1],
+    ["IMG_2049",1,10,1,1],["IMG_6146",2,10,1,1],["IMG_0458",5,10,1,1],
+  ],
+  3:[
+    ["IMG_7681",0,0,2,2],["IMG_6532",2,0,1,1],["IMG_2117",2,1,1,1],["fb17",0,2,2,1],["IMG_5475",2,2,1,1],["IMG_1460",0,3,1,1],
+    ["IMG_2075",1,3,2,2],["IMG_6769",0,4,1,1],["IMG_2239",0,5,1,1],["IMG_2304",1,5,2,1],["IMG_4236",0,6,2,2],["IMG_0443",2,6,1,1],
+    ["IMG_1106",2,7,1,1],["IMG_1076",0,8,2,1],["IMG_5039",2,8,1,1],["IMG_2322",0,9,1,1],["IMG_9655",1,9,2,2],["IMG_7200",0,10,1,1],
+    ["IMG_7841",0,11,1,1],["IMG_5326",1,11,1,1],["IMG_6585",2,11,1,1],["IMG_1700",0,12,2,2],["IMG_0844",2,12,1,1],["IMG_6584",2,13,1,1],
+    ["IMG_7861",0,14,1,1],["IMG_2437",1,14,2,1],["IMG_2058",0,15,1,1],["IMG_6376",1,15,2,2],["IMG_8843",0,16,1,1],["IMG_2492",0,17,2,1],
+    ["IMG_5580",2,17,1,1],["IMG_4766",0,18,1,1],["IMG_5118",1,18,2,1],["IMG_2457",0,19,2,2],["IMG_8188",2,19,1,1],["IMG_0458",2,20,1,1],
+    ["IMG_8502",0,21,1,1],["IMG_6146",1,21,1,1],["IMG_2049",2,21,1,1],
+  ]
+};
+/* The wall holds every bouquet exactly once, with no empty cubby between them: boxes tile the grid completely, each sized to the bouquet standing in it (a tall or wide
+   arrangement gets a taller or wider box), and the wall ends under its last row. pack() tries many orders and keeps the one with no holes and the least spare space. */
+const BOX_SIZES = [[1,1],[2,1],[1,2],[2,2],[3,1],[3,2],[1,3],[2,3],[3,3]];
+const MIN_SCALE = 0.86;       /* a bouquet may be drawn this much below its real size to fit a box, not less (unless no box is big enough) */
+const FIT = 0.96;             /* share of the box's opening it may fill: room for its lift on hover */
+/* the scale a bouquet is drawn at in a box of this size (never above its real size) */
+function scaleIn(q, cw, rh){ const h = q.cm*(G.u/CUBBY_CM), w = h*q.w/q.h; return Math.min(1, (cw*G.u - 2*G.t)*FIT/w, (rh*G.rowH - 2*G.t)*FIT/h); }
+/* the smallest box a bouquet goes into at this cubby size, and the scale it is drawn at there */
+function need(q){
+  let best = null;
+  for (const [cw, rh] of BOX_SIZES){ if (cw > G.cols) continue; const s = scaleIn(q, cw, rh);
+    if (s >= MIN_SCALE && (!best || cw*rh < best.cw*best.rh || (cw*rh === best.cw*best.rh && s > best.s))) best = {cw, rh, s}; }
+  if (!best) for (const [cw, rh] of BOX_SIZES){ if (cw > G.cols) continue; const s = scaleIn(q, cw, rh); if (!best || s > best.s) best = {cw, rh, s}; }
+  return best;
+}
+function tryPack(items, seed){
+  const cols = G.cols, occ = [], boxes = [];
+  const row = r => { while (occ.length <= r) occ.push(new Array(cols).fill(null)); return occ[r]; };
+  const free = (r, c, cw, rh) => { if (r < 0 || c < 0 || c + cw > cols) return false; for (let y = r; y < r + rh; y++) for (let x = c; x < c + cw; x++) if (row(y)[x]) return false; return true; };
+  const mark = (b) => { for (let y = b.r; y < b.r + b.rh; y++) for (let x = b.c; x < b.c + b.cw; x++) row(y)[x] = b; };
+  const left = items.map((it, i) => ({it, k:hash(i, seed, 101)})).sort((a, b) => a.k - b.k).map(o => o.it);
+  let r = 0, c = 0, guard = 0;
+  while (left.length && guard++ < 4000){
+    if (row(r)[c]){ if (++c >= cols){ c = 0; r++; } continue; }
+    let freeW = 0; while (c + freeW < cols && !row(r)[c + freeW]) freeW++;
+    const j = left.findIndex(it => it.n.cw <= freeW && free(r, c, it.n.cw, it.n.rh));
+    if (j < 0){ row(r)[c] = "hole"; continue; }
+    const it = left.splice(j, 1)[0], b = {r, c, cw:it.n.cw, rh:it.n.rh, it}; mark(b); boxes.push(b);
+  }
+  /* close every gap by stretching a neighbouring box into it: sideways first (looks best), then down or up */
+  const rows = boxes.reduce((m, b) => Math.max(m, b.r + b.rh), 0);
+  for (let y = 0; y < occ.length; y++) for (let x = 0; x < cols; x++) if (occ[y][x] === "hole") occ[y][x] = null;
+  const grow = (b, dr, dc, dh, dw) => { const nr = b.r + dr, nc = b.c + dc, nh = b.rh + dh, nw = b.cw + dw;
+    if (nr < 0 || nc < 0 || nc + nw > cols || nr + nh > rows) return false;
+    for (let y = nr; y < nr + nh; y++) for (let x = nc; x < nc + nw; x++){ const o = row(y)[x]; if (o && o !== b) return false; }
+    b.r = nr; b.c = nc; b.rh = nh; b.cw = nw; mark(b); return true; };
+  const area = b => b.cw*b.rh;
+  for (let pass = 0; pass < 12; pass++){
+    let changed = false;
+    for (const side of [true, false]) for (const b of boxes.slice().sort((p, q) => area(p) - area(q))){
+      if (side){ if (grow(b, 0, 0, 0, 1) || grow(b, 0, -1, 0, 1)) changed = true; }
+      else if (!changed && (grow(b, 0, 0, 1, 0) || grow(b, -1, 0, 1, 0))) changed = true;
+    }
+    if (!changed) break;
+  }
+  /* share spare width evenly: along each row, a run of one-row boxes is re-divided so that no single box takes all the slack */
+  for (let y = 0; y < rows; y++){
+    let x = 0;
+    while (x < cols){
+      const run = [];
+      while (x < cols){ const o = row(y)[x]; if (!o || o.rh !== 1) break; run.push(o); x += o.cw; }
+      if (run.length > 1){ const x0 = run[0].c, total = run.reduce((s, b) => s + b.cw, 0), w = run.map(b => b.it.n.cw);
+        for (let spare = total - w.reduce((s, v) => s + v, 0); spare > 0; spare--){ let k = 0; for (let i = 1; i < w.length; i++) if (w[i] - run[i].it.n.cw < w[k] - run[k].it.n.cw) k = i; w[k]++; }
+        let at = x0; run.forEach((b, i) => { b.c = at; b.cw = w[i]; at += w[i]; mark(b); }); }
+      if (x < cols) x += row(y)[x] ? row(y)[x].c + row(y)[x].cw - x : 1;
+    }
+  }
+  let holes = 0; for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (!row(y)[x]) holes++;
+  /* spare space: cells beyond what the bouquet needs; spare height shows more than spare width */
+  const waste = boxes.reduce((s, b) => s + (b.cw - b.it.n.cw)**2*b.it.n.rh + 6*(b.rh - b.it.n.rh)**2*b.cw + 0.5*(b.cw*b.rh - b.it.n.cw*b.it.n.rh), 0);
+  return {boxes, rows, score:(left.length + holes)*1000 + waste + 0.2*rows, holes:holes + left.length};
+}
+function pack(){
+  const t0 = performance.now(), byId = new Map(BOUQUETS.map(q => [q.id, q])), hang = HANGS[G.cols], hung = !!hang && hang.every(h => byId.has(h[0]));
+  const placed = [];   /* {q, r, c, cw, rh, s} */
+  let rows = 0;
+  if (hung) for (const [id, c, r, cw, rh] of hang){ const q = byId.get(id); placed.push({q, c, r, cw, rh, s:scaleIn(q, cw, rh)}); rows = Math.max(rows, r + rh); }
+  /* anything not in the hang (a new bouquet, or a wall of another width) is packed below it, with no gaps */
+  const rest = BOUQUETS.filter(q => !placed.some(p => p.q === q));
+  if (rest.length){
+    const items = rest.map(q => ({q, n:need(q)}));
+    let best = null;
+    for (let seed = 1; seed <= 3000; seed++){ const t = tryPack(items, seed); if (!best || t.score < best.score) best = t; }
+    for (const o of best.boxes) placed.push({q:o.it.q, c:o.c, r:rows + o.r, cw:o.cw, rh:o.rh, s:o.it.n.s});
+    rows += best.rows;
+  }
+  /* the boxes by their top row, for update() to build only what is near the screen */
+  starts = Array.from({length:rows}, () => []);
+  for (const o of placed){
+    const b = {id:o.r + ":" + o.c, r:o.r, c:o.c, cw:o.cw, rh:o.rh};
+    b.x = Math.round(o.c*G.u); b.w = Math.round((o.c + o.cw)*G.u) - b.x; b.h = o.rh*G.rowH;
+    /* the bouquet stands in the middle of its box, on the shelf board, just behind the front lip */
+    const q = o.q, s = o.s, h = q.cm*(G.u/CUBBY_CM)*s, w = h*q.w/q.h;
+    b.items = [{q, s, w, h, left:(b.w - w)/2, bottom:b.h - G.t, z:0}];
+    starts[o.r].push(b);
+  }
+  G.rows = rows;
+  const holes = rows*G.cols - placed.reduce((n, p) => n + p.cw*p.rh, 0);
+  window.__layout = {ms:Math.round(performance.now() - t0), hung, W:G.W, cols:G.cols, u:G.u, rows, holes, boxes:starts.flat().map(b => ({r:b.r, c:b.c, cw:b.cw, rh:b.rh, x:b.x, w:b.w, id:b.items[0].q.id, s:b.items[0].s, iw:b.items[0].w, ih:b.items[0].h, ow:b.w - 2*G.t, oh:b.h - 2*G.t}))};   /* for checks */
+}
+
+let G = null;                 /* geometry for the current width */
+let FOOT_Z = 12;              /* how far back on the shelf top a vase's foot sits, when that top is in view */
+let starts = [];              /* starts[r] = boxes whose top row is r */
+const live = new Map();       /* box id -> element */
+
+/* the columns divide the page's width exactly (the scrollbar left out), so no cubby runs past the edge of the screen */
+function measure(){
+  const W = view.clientWidth || document.documentElement.clientWidth, H = view.clientHeight || innerHeight;
+  const cols = W >= 900 ? 6 : 3, u = W/cols;   /* the two walls the hang is composed for */
+  return {W, H, u, rowH:Math.round(u*0.96), cols, rows:0, t:Math.max(4, Math.round(u*0.033)), d:Math.round(u*0.9), top:Math.round(u*0.1)};  /* the cap board sits flush with the top of the page */
+}
+function boxEl(b){
+  const el = document.createElement("div"), w = b.w, h = b.h;
+  el.className = "box";
+  el.style.width = w + "px"; el.style.height = h + "px";
+  el.style.transform = `translate3d(${b.x}px,${G.top + b.r*G.rowH}px,0)`;
+  /* small per-box differences in tone and grain placement, like boxes cut from different sheets */
+  el.style.setProperty("--tone", (hash(b.r, b.c, 7)*0.13).toFixed(3));
+  el.style.setProperty("--iw", (w - 2*G.t) + "px"); el.style.setProperty("--ih", (h - 2*G.t) + "px"); el.style.setProperty("--w", w + "px"); el.style.setProperty("--h", h + "px");
+  el.style.setProperty("--ex", -b.x + "px"); el.style.setProperty("--ey", -(G.top + b.r*G.rowH) + "px");
+  el.style.setProperty("--bx", Math.round(hash(b.r, b.c, 3)*300) + "px");
+  el.style.setProperty("--by", Math.round(hash(b.r, b.c, 9)*300) + "px");
+  el.dataset.cubby = b.id;
+  for (const f of ["wt","wb","wl","wr","ft","fb","fl","fr"]){ const i = document.createElement("i"); i.className = f; el.appendChild(i); }
+  for (const it of b.items){
+    if (it.q.m && !LITE && !it.q.still){ model3d(el, b, it); continue; }
+    const src = `img/s/${it.q.id}.webp`, top = it.bottom - it.h;
+    /* shadow on the board under the vase: an ellipse lying flat, centred a little right of and behind the vase */
+    const vw = Math.max(12, it.q.vw*it.w), sw = vw*1.9, sd = vw*1.1, sz = FOOT_Z + vw*0.15;
+    const sh = document.createElement("i"); sh.className = "shade";
+    Object.assign(sh.style, {left:(it.left + it.w*it.q.bx + vw*0.22 - sw/2) + "px", top:(it.bottom - sd) + "px", width:sw + "px", height:sd + "px",
+      transform:`translate3d(0,-1px,${-(sz - sd/2)}px) rotateX(90deg)`});
+    el.appendChild(sh);
+    /* The bouquet itself lives on the front layer, above the shelving, so no board ever cuts it off.
+       update() places it each frame so its base lands exactly on the shelf edge under it. */
+    const bt = document.createElement("button");
+    bt.type = "button"; bt.className = "bq"; bt.dataset.i = it.q.i;
+    bt.setAttribute("aria-label", `${it.q.name}, photographed ${fmtDate(it.q.date)}`);
+    bt._p = {x:b.x + it.left + it.w*it.q.bx, y:G.top + b.r*G.rowH + it.bottom, w:it.w, h:it.h, bx:it.q.bx};
+    bt.style.setProperty("--src", `url(${src})`);
+    bt.innerHTML = `<span class="lift"><img src="${src}" alt="" loading="lazy" decoding="async"></span>`;
+    front.appendChild(bt); (el._bq = el._bq || []).push(bt);
+  }
+  return el;
+}
+/* A 3D bouquet: its shadows go into the box (on the shelf top and the right-hand wall, in the shelving's own 3D), and its
+   button goes on the front layer. The model itself is drawn on the #gl canvas by draw3D(), which also sizes the button to
+   it each frame. The vase's centre stands zc px behind the front edge of the board, so its foot is wholly on the shelf. */
+function model3d(el, b, it){
+  const m = it.q.m, k = 100*G.u/CUBBY_CM*it.s, r = m.base*k, zc = r + 4, x = it.left + it.w*it.q.bx;
+  const cast = document.createElement("div"), castw = document.createElement("div");
+  cast.className = "cast"; castw.className = "castw"; el.appendChild(cast); el.appendChild(castw);
+  /* contact shadow: a round patch a little wider than the foot, nudged right and back by the sun */
+  const d = r*3.4, sh = document.createElement("i"); sh.className = "shade m3";
+  Object.assign(sh.style, {left:(x + r*0.25 - d/2) + "px", top:(it.bottom - d) + "px", width:d + "px", height:d + "px",
+    transform:`translate3d(0,-1px,${-(zc + r*0.15 - d/2)}px) rotateX(90deg)`});
+  el.appendChild(sh);
+  const bt = document.createElement("button");
+  bt.type = "button"; bt.className = "bq m3"; bt.dataset.i = it.q.i;
+  bt.setAttribute("aria-label", `${it.q.name}, photographed ${fmtDate(it.q.date)}, in 3D`);
+  bt._p = {x:b.x + x, y:G.top + b.r*G.rowH + it.bottom, w:it.w, h:it.h, bx:it.q.bx};
+  bt._m = {q:it.q, k, zc, bl:b.x, bw:b.w, bh:b.h, x:x - G.t, cast, castw, shade:sh, lift:0, hover:false};
+  bt.innerHTML = `<span class="lift"></span>`;
+  if (m.ready) queueShadows(bt);   /* the shadows come with the model, once it has loaded */
+  front.appendChild(bt); (el._bq = el._bq || []).push(bt);
+}
+const shadows3d = (M, on) => { for (const e of [M.cast, M.castw, M.shade]) e.classList.toggle("on", on); };
+/* The sun's shadow of a model, worked out from its own splats for the box it stands in. Each splat is followed along the
+   sunlight (high on the left and in front, as the shelving is lit) until it meets the shelf top or the box's right-hand
+   wall, whichever comes first, and leaves its footprint there; the further it travels, the softer its edge (penumbra).
+   Clear glass lets most light through, so it casts a lighter shadow. Drawn once per placement into two canvases and cached. */
+const SUN = (() => { const v = [0.5, -1, -0.55], l = Math.hypot(...v); return v.map(c => c/l); })();   /* the way sunlight travels */
+const shadowCache = new Map(), shadowQueue = [];
+let shadowTimer = 0;
+function shadowKey(M){ return `${M.q.id}|${M.bw - 2*G.t}|${M.bh - 2*G.t}|${G.d}|${Math.round(M.x)}`; }
+function applyShadowCache(bt, hit){
+  const M = bt._m; M.cast.replaceChildren(hit.f); M.castw.replaceChildren(hit.w);
+  if (!S3.insp || S3.insp.bt !== bt) shadows3d(M, true);
+}
+function queueShadows(bt){
+  const M = bt._m, hit = shadowCache.get(shadowKey(M));
+  if (hit){ applyShadowCache(bt, hit); return; }
+  if (!shadowQueue.includes(bt)) shadowQueue.push(bt);
+  if (!shadowTimer) shadowTimer = setTimeout(drainShadows, 16);
+}
+function drainShadows(){
+  shadowTimer = 0;
+  if (performance.now() - lastScroll < 140){ shadowTimer = setTimeout(drainShadows, 100); return; }
+  while (shadowQueue.length){
+    const bt = shadowQueue.shift();
+    if (!bt.isConnected || !bt._m || !bt._m.q.m.ready) continue;
+    castShadows(bt);
+    if (!S3.insp || S3.insp.bt !== bt) shadows3d(bt._m, true);
+    break;
+  }
+  if (shadowQueue.length) shadowTimer = setTimeout(drainShadows, 16);
+}
+function splatData(m){
+  if (m.sd) return m.sd;
+  if (m.obj) return m.sd = meshData(m);
+  const a = new Float32Array(m.packed.numSplats*4); let j = 0;
+  m.packed.forEachSplat((i, c, s, q, op, col) => {
+    let w = op*2*Math.PI*s.x*s.y*s.z/Math.min(s.x, s.y, s.z);    /* footprint of a Gaussian across its two largest axes */
+    if (c.y < m.glass && Math.max(col.r, col.g, col.b) - Math.min(col.r, col.g, col.b) < 0.12) w *= 0.4;
+    a[j++] = c.x; a[j++] = c.y; a[j++] = c.z; a[j++] = w;
+  });
+  return m.sd = a;
+}
+/* the same, for a mesh: sampled triangles (about 20k per bouquet, scaled by stride), each carrying its share of the
+   triangle's area as seen by the sun, in the site's frame (metres, foot at the origin) */
+function meshData(m){
+  const T = S3.T, A = new T.Vector3(), B = new T.Vector3(), C = new T.Vector3(), E = new T.Vector3(), n = new T.Vector3(), L = new T.Vector3(...SUN);
+  m.obj.updateMatrixWorld(true);
+  let totalTris = 0;
+  m.obj.traverse(o => { if (!o.isMesh) return; const idx = o.geometry.index; totalTris += ((idx ? idx.count : o.geometry.attributes.position.count)/3) | 0; });
+  const step = Math.max(1, Math.floor(totalTris/20000)), out = [];
+  m.obj.traverse(o => {
+    if (!o.isMesh) return;
+    const p = o.geometry.attributes.position, idx = o.geometry.index, cnt = idx ? idx.count : p.count;
+    const gm = o.name === "glass" ? 0.15 : o.name === "vase" ? 0.5 : 1;
+    for (let t = 0; t < cnt; t += 3*step){
+      const i0 = idx ? idx.getX(t) : t, i1 = idx ? idx.getX(t + 1) : t + 1, i2 = idx ? idx.getX(t + 2) : t + 2;
+      A.fromBufferAttribute(p, i0).applyMatrix4(o.matrixWorld); B.fromBufferAttribute(p, i1).applyMatrix4(o.matrixWorld); C.fromBufferAttribute(p, i2).applyMatrix4(o.matrixWorld);
+      E.subVectors(C, A); n.subVectors(B, A).cross(E); const area = n.length()/2; if (!area) continue;
+      const w = area*step*Math.abs(n.normalize().dot(L))*gm;
+      out.push((A.x + B.x + C.x)/3, (A.y + B.y + C.y)/3, (A.z + B.z + C.z)/3, w);
+    }
+  });
+  return new Float32Array(out);
+}
+function castShadows(bt){
+  const M = bt._m, key = shadowKey(M), hit = shadowCache.get(key);
+  if (hit){ applyShadowCache(bt, hit); return; }
+  const sd = splatData(M.q.m), R = 0.75, k = M.k, kc = k*R;
+  const ow = M.bw - 2*G.t, oh = M.bh - 2*G.t, d = G.d, xr = (ow - M.x)/k;   /* metres from the vase's axis to the right-hand wall */
+  const TRAVEL = [0.08, 0.2, 0.4, Infinity], SOFT = [0.04, 0.14, 0.3, 0.5];
+  const plane = (w, h) => ({w, h, bands:TRAVEL.map(() => new Float32Array(w*h))});
+  const floor = plane(Math.ceil(ow*R), Math.ceil(d*R)), wall = plane(Math.ceil(d*R), Math.ceil(oh*R));
+  const put = (P, u, v, w, t) => { u |= 0; v |= 0; if (u < 0 || v < 0 || u >= P.w || v >= P.h) return;
+    let b = 0; while (t > TRAVEL[b]) b++; P.bands[b][v*P.w + u] += w; };
+  for (let i = 0; i < sd.length; i += 4){
+    const x = sd[i], y = Math.max(0, sd[i + 1]), z = sd[i + 2], w = sd[i + 3]*kc*kc;   /* footprint in m^2, as cover of a 1/kc m cell */
+    const tg = y/-SUN[1], tw = (xr - x)/SUN[0];
+    if (tw > 0 && tw < tg){ const wy = y + tw*SUN[1], wz = z + tw*SUN[2];
+      put(wall, (d - M.zc)*R + wz*kc, (oh - wy*k)*R, w, tw); }   /* the wall's left edge is the back of the box */
+    else put(floor, (M.x + (x + tg*SUN[0])*k)*R, (d - M.zc)*R + (z + tg*SUN[2])*kc, w, tg);   /* the shelf's top edge is the back */
+  }
+  const blur = (a, w, h, sig) => {   /* separable Gaussian, in place */
+    const r = Math.ceil(sig*2.5), kn = []; let sum = 0;
+    for (let i = -r; i <= r; i++){ const v = Math.exp(-0.5*(i/sig)**2); kn.push(v); sum += v; }
+    const t = new Float32Array(a.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){ let s = 0; for (let i = -r; i <= r; i++){ const xx = x + i; if (xx >= 0 && xx < w) s += a[y*w + xx]*kn[i + r]; } t[y*w + x] = s/sum; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){ let s = 0; for (let i = -r; i <= r; i++){ const yy = y + i; if (yy >= 0 && yy < h) s += t[yy*w + x]*kn[i + r]; } a[y*w + x] = s/sum; }
+  };
+  const paint = (P, dark) => {
+    const tot = new Float32Array(P.w*P.h);
+    P.bands.forEach((a, b) => { blur(a, P.w, P.h, Math.max(0.6, (0.001 + 0.012*SOFT[b])*kc)); for (let i = 0; i < a.length; i++) tot[i] += a[i]; });
+    const cv = document.createElement("canvas"); cv.width = P.w; cv.height = P.h;
+    const g = cv.getContext("2d"), im = g.createImageData(P.w, P.h), px = im.data;
+    for (let i = 0; i < tot.length; i++){ px[i*4] = 28; px[i*4 + 1] = 18; px[i*4 + 2] = 8; px[i*4 + 3] = 255*dark*(1 - Math.exp(-tot[i])); }
+    g.putImageData(im, 0, 0); return cv;
+  };
+  const res = {f:paint(floor, 0.5), w:paint(wall, 0.42)};
+  shadowCache.set(key, res);
+  M.cast.replaceChildren(res.f); M.castw.replaceChildren(res.w);
+}
+
+/* ---- hover card and close look ---- */
+const tip = document.getElementById("tip"), viewer = document.getElementById("viewer");
+const BY_DATE = BOUQUETS.slice().sort((a, b) => a.date < b.date ? -1 : 1);
+function showTip(bt){
+  const q = BOUQUETS[+bt.dataset.i], r = bt.getBoundingClientRect();
+  document.getElementById("tipName").textContent = q.name;
+  document.getElementById("tipDate").textContent = fmtDate(q.date);
+  const tw = tip.offsetWidth || 220;
+  tip.style.left = Math.min(innerWidth - tw/2 - 12, Math.max(tw/2 + 12, r.left + r.width/2)) + "px";
+  tip.style.top = Math.min(innerHeight - 70, r.bottom + 10) + "px";
+  tip.classList.add("on");
+}
+const hideTip = () => tip.classList.remove("on");
+/* a 3D bouquet rises a little while hovered or focused, like the photos do */
+const hover3d = (e, on) => { const bt = e.target.closest(".bq.m3"); if (bt){ bt._m.hover = on; draw3DSoon(); } };
+front.addEventListener("pointerover", e => { const bt = e.target.closest(".bq"); if (bt && e.pointerType !== "touch"){ showTip(bt); hover3d(e, true); } });
+front.addEventListener("pointerout", e => { if (e.target.closest(".bq") && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".bq"))) hideTip(); hover3d(e, false); });
+front.addEventListener("focusin", e => { const bt = e.target.closest(".bq"); if (bt){ showTip(bt); hover3d(e, true); } });
+front.addEventListener("focusout", e => { hideTip(); hover3d(e, false); });
+let opener = null, cur = -1;
+const vLoad = document.getElementById("vLoad"), vStage = document.getElementById("vStage");
+/* The close look shows the model itself, to turn and zoom; until it has loaded (or if 3D cannot run) its still picture stands in. */
+function openView(i, from){
+  cur = BY_DATE.findIndex(q => q.i === i); opener = from || opener; hideTip();
+  const q = BY_DATE[cur], img = document.getElementById("vImg"), as3d = !!(q.m && q.m.ready);
+  const wasHidden = viewer.hidden;
+  viewer.classList.toggle("is3d", as3d);
+  if (as3d){ img.removeAttribute("src"); vStage.setAttribute("aria-label", `${q.name}, a 3D model`); }
+  else { img.src = `img/s/${q.id}.webp`; img.alt = `Picture of ${q.name.toLowerCase()}`; }
+  const waiting = !!(q.m && !q.m.ready && !q.still);   /* its model is still to come: the view switches to it when it does */
+  const later = waiting && LITE && !!S3.T;   /* on a phone it is fetched now */
+  vLoad.hidden = !waiting;
+  document.getElementById("vNo").textContent = `No. ${String(cur + 1).padStart(2, "0")} of ${BY_DATE.length}`;
+  document.getElementById("vName").textContent = q.name;
+  document.getElementById("vDate").textContent = `Photographed ${fmtDate(q.date)}`;
+  document.getElementById("vPrev").disabled = cur === 0; document.getElementById("vNext").disabled = cur === BY_DATE.length - 1;
+  if (wasHidden){ viewer.hidden = false; document.getElementById("vClose").focus(); }
+  if (as3d) inspect3D(q, from && from._m ? from : null); else putBack3D(true);
+  S3.want = waiting ? q : null;
+  if (later) loadWanted(); else if (waiting && S3.pump) S3.pump();
+}
+/* phones: one model in memory at a time. Loads run one after another, and only the bouquet being looked at is kept. */
+let fetching = false;
+async function loadWanted(){
+  if (fetching) return;
+  fetching = true;
+  while (S3.want && S3.want.m && !S3.want.m.ready){
+    const q = S3.want;
+    freeModels(q);
+    try { await S3.load(q); }
+    catch (e){ console.warn("3D model failed, its picture stands in:", q.id, e); if (S3.want === q){ S3.want = null; vLoad.hidden = true; } }
+  }
+  fetching = false;
+  const q = S3.want; S3.want = null;
+  if (q && q.m && q.m.ready && !viewer.hidden && BY_DATE[cur] === q) openView(q.i);
+}
+function freeModels(keep){
+  for (const q of BOUQUETS){
+    if (q === keep || !q.m || !q.m.obj || (S3.insp && S3.insp.q === q)) continue;
+    const it = S3.insts.get(q);
+    if (it){ S3.scene.remove(it.holder, it.board); for (const x of it.mesh.mats || []) x.dispose(); S3.insts.delete(q); }
+    q.m.obj.traverse(o => { if (!o.isMesh) return; o.geometry.dispose();
+      for (const x of [].concat(o.material)){ const t = x.map, im = t && t.image;
+        if (t) t.dispose(); if (im){ if (im.close) im.close(); else if (im.getContext) im.width = im.height = 0; } x.dispose(); } });
+    q.m.obj = null; q.m.ready = false; delete q.m.sd;
+  }
+}
+function closeView(){
+  S3.want = null;
+  const done = () => { viewer.hidden = true; viewer.classList.remove("is3d", "leaving"); if (opener && opener.isConnected) opener.focus({preventScroll:true}); opener = null; };
+  if (S3.insp && !viewer.classList.contains("leaving")){ viewer.classList.add("leaving"); putBack3D(false, done); } else if (!S3.insp) done();
+}
+front.addEventListener("click", e => { const bt = e.target.closest(".bq"); if (bt) openView(+bt.dataset.i, bt); });
+document.getElementById("vPrev").onclick = () => cur > 0 && openView(BY_DATE[cur - 1].i);
+document.getElementById("vNext").onclick = () => cur < BY_DATE.length - 1 && openView(BY_DATE[cur + 1].i);
+document.getElementById("vClose").onclick = closeView;
+viewer.querySelector("[data-close]").onclick = closeView;
+addEventListener("keydown", e => {
+  if (viewer.hidden) return;
+  if (e.key === "Escape") closeView();
+  else if (e.key === "ArrowLeft") document.getElementById("vPrev").click();
+  else if (e.key === "ArrowRight") document.getElementById("vNext").click();
+  else if (e.key === "Tab"){ /* keep focus inside the close look */
+    const f = [...viewer.querySelectorAll("button:not(:disabled), .stage")].filter(x => x.offsetParent), i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0){ f[f.length - 1].focus(); e.preventDefault(); } else if (!e.shiftKey && i === f.length - 1){ f[0].focus(); e.preventDefault(); }
+  }
+});
+
+let ticking = false, lastScroll = 0;
+function update(){
+  ticking = false;
+  const y = scrollY;
+  world.style.transform = `translate3d(0,${-y}px,0)`;
+  const r0 = Math.max(0, Math.floor((y - G.top)/G.rowH) - 1), r1 = Math.min(G.rows - 1, Math.ceil((y + G.H - G.top)/G.rowH) + 1);
+  const want = new Set();
+  let added = false;
+  /* boxes are at most 3 rows tall, so look two rows above the first row on screen */
+  for (let r = Math.max(0, r0 - 2); r <= r1; r++) for (const b of starts[r] || []){
+    if (b.r + b.rh - 1 < r0) continue;
+    want.add(b.id);
+    if (!live.has(b.id)){ const el = boxEl(b); live.set(b.id, el); world.appendChild(el); added = true; }
+  }
+  for (const [id, el] of live) if (!want.has(id)){ el.remove(); for (const bt of el._bq || []) bt.remove(); live.delete(id); }
+  placeBouquets(y);
+  draw3D();   /* in the same frame as the shelving moves, so a model never lags its shelf */
+  if (added && S3.pump) S3.pump();
+}
+/* Project each vase's foot through the same perspective as the shelving (origin at the middle of the screen).
+   Below eye level the foot sits a little back on the shelf top, which is visible there; above eye level the shelf top
+   is hidden, so the foot sits on the front edge line. Either way the base is flush with what you see of the shelf.
+   The photo also turns on its base to face the eye: its top leans back below eye level and forward above it. */
+function placeBouquets(y){
+  const p = Math.max(G.W, G.H)*0.95, cx = G.W/2, cy = G.H/2;
+  for (const el of live.values()) for (const bt of el._bq || []){
+    if (bt._m) continue;   /* 3D bouquets are placed by draw3D(), in true perspective */
+    const P = bt._p, Y = P.y - y, dy = Y - cy;
+    const z = dy > 0 ? FOOT_Z*Math.min(1, dy/(G.H*0.15)) : 0, s = p/(p + z);
+    const fx = cx + (P.x - cx)*s, fy = cy + dy*s, w = P.w*s, h = P.h*s;
+    const a = Math.max(-10, Math.min(10, Math.atan2(dy, p)*180/Math.PI*0.45));
+    Object.assign(bt.style, {left:(fx - w*P.bx).toFixed(1) + "px", top:(fy - h).toFixed(1) + "px", width:w.toFixed(1) + "px", height:h.toFixed(1) + "px",
+      transform:`perspective(${Math.round(p)}px) rotateX(${a.toFixed(2)}deg)`});
+  }
+}
+/* ---- the 3D bouquets ----
+   One WebGL canvas (#gl) over the shelving draws every model through a camera that matches the CSS perspective exactly:
+   world units are CSS px, x right, y up, z toward the viewer, and the camera stands p px in front of the screen's centre,
+   as the shelving's perspective does. A model's origin (the centre of its vase's foot) stands on the shelf top, so it is
+   flush at every scroll position, and an invisible copy of the shelf board fills the depth buffer, so the board hides the
+   foot when the shelf is above eye level. Spark (sparkjs.dev) draws the splats. three.js and Spark are loaded after the
+   page; if they cannot run here, the bouquets fall back to their still pictures. */
+const S3 = window.__s3 = {T:null, insts:new Map(), insp:null, raf:0, last:0};   /* window.__s3: for tools/shot3d.js */
+const gl = document.getElementById("gl"), REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ease = t => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3)/2;
+const clampZoom = z => Math.max(0.6, Math.min(2.2, z));
+function draw3DSoon(){ if (!S3.raf) S3.raf = requestAnimationFrame(() => { S3.raf = 0; draw3D(); }); }
+S3.draw = () => draw3D();   /* lets a test redraw at once */
+async function start3D(){
+  const used = BOUQUETS.filter(q => q.m);
+  if (!used.length) return;
+  try {
+    const hasSplats = used.some(q => !q.m.mesh);
+    const [T, spark] = await Promise.all([import("three"), hasSplats ? import("@sparkjsdev/spark") : null]);
+    const SplatMesh = spark && spark.SplatMesh;
+    const renderer = new T.WebGLRenderer({canvas:gl, alpha:true, antialias:!LITE, premultipliedAlpha:true});   /* smooth edges (a phone already draws finer than its pixels) */
+    renderer.setClearColor(0x000000, 0);
+    /* v135: if the browser takes the graphics context away (too much memory), the still pictures stand in instead of an empty page */
+    gl.addEventListener("webglcontextlost", ev => { ev.preventDefault(); console.warn("The graphics context was lost (memory?): the still pictures stand in");
+      S3.T = null; vLoad.hidden = true; for (const q of used){ q.still = true; q.m.ready = false; } build(G ? Math.max(0, (scrollY - G.top)/G.rowH) : null); });
+    /* with MSAA on desktop we do not need forced supersampling; cap DPR at 1.5 to keep frame times smooth */
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+    const scene = new T.Scene(), camera = new T.PerspectiveCamera(50, 1, 1, 10000);
+    if (hasSplats && spark) scene.add(new spark.SparkRenderer({renderer, onDirty:draw3DSoon}));
+    /* meshes need light (splats carry their own): soft daylight from all round (a studio environment) and the shelving's
+       sun, high on the left and in front */
+    const { RoomEnvironment } = await import("three/addons/environments/RoomEnvironment.js");
+    renderer.toneMapping = T.NeutralToneMapping;   /* eases only the brightest parts, so white petals keep their detail */
+    renderer.toneMappingExposure = 0.94;
+    const env = new T.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    /* natural outdoor daylight on a bright sunny day: direct sun along SUN, open blue sky above, warm bounce from the sunlit oak shelf below */
+    S3.light = sc => { sc.environment = env; sc.environmentIntensity = 0.48;
+      const hemi = new T.HemisphereLight(0xd8ecff, 0xead7b7, 0.70);
+      const sun = new T.DirectionalLight(0xfffaf0, 1.75); sun.position.set(-SUN[0], -SUN[1], -SUN[2]).multiplyScalar(1000);
+      sc.add(hemi, sun, sun.target); };
+    S3.light(scene);
+    Object.assign(S3, {SplatMesh, renderer, scene, camera, boxGeo:new T.BoxGeometry(1, 1, 1), boardMat:new T.MeshBasicMaterial({colorWrite:false})});
+    /* the artifact host serves no binary types, so each model file is written out as base64 text */
+    const fromBase64 = s => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s);
+      const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
+    const TEXMAX = LITE ? 1024 : 1280;
+    let gltfLoader = null;
+    const getGLTF = async () => {
+      if (!gltfLoader){
+        const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("three/addons/loaders/GLTFLoader.js"), import("three/addons/libs/meshopt_decoder.module.js")]);
+        gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+      }
+      return gltfLoader;
+    };
+    const loadOne = async q => {
+      const res = await fetch(q.m.src); if (!res.ok) throw new Error(`${q.m.src}: ${res.status}`);
+      const bytes = fromBase64((await res.text()).trim());
+      if (q.m.mesh){
+        /* a mesh (GLB with its texture inside, or FBX with its texture served beside it, whatever path the file names),
+           moved into the site's frame: foot centred on the origin, metres, at the bouquet's height */
+        let obj;
+        if (/\.glb/i.test(q.m.src)){
+          obj = (await (await getGLTF()).parseAsync(bytes.buffer, "")).scene;
+        } else {
+          const { FBXLoader } = await import("three/addons/loaders/FBXLoader.js");
+          const mgr = new T.LoadingManager(); mgr.setURLModifier(u => /\.(jpe?g|png|tga)$/i.test(u) ? q.m.map : u);
+          let loading = false; const loaded = new Promise(r => { mgr.onStart = () => loading = true; mgr.onLoad = r; mgr.onError = r; });
+          obj = new FBXLoader(mgr).parse(bytes.buffer, "");
+          if (loading) await loaded;   /* its texture */
+        }
+        obj.traverse(o => { if (!o.isMesh) return; for (const p of [].concat(o.material)){ const im = p.map && p.map.image;
+          if (im && im.width > TEXMAX){ const s = TEXMAX/im.width, c = document.createElement("canvas"); c.width = Math.round(im.width*s); c.height = Math.round(im.height*s);
+            const g2 = c.getContext("2d"); g2.imageSmoothingQuality = "high"; g2.drawImage(im, 0, 0, c.width, c.height); p.map.image = c; p.map.needsUpdate = true; if (im.close) im.close(); } } });
+        const k = q.m.top/q.m.mesh.h, f = q.m.mesh.foot;
+        obj.scale.setScalar(k); obj.position.set(-f[0]*k, -f[1]*k, -f[2]*k);
+        /* FBX gives old-style (Phong) materials, which ignore the environment light: make all of them physically based, matte */
+        /* a mesh named "glass" is a clear vase's glass: kept see-through (a transparent physical material, 20% opaque) */
+        obj.traverse(o => { if (o.isMesh && o.name === "glass"){ o.material = new T.MeshPhysicalMaterial({color:0xeef4f8, roughness:0.04, metalness:0, transparent:true, opacity:0.2, side:T.DoubleSide, depthWrite:false, clearcoat:1, clearcoatRoughness:0.03}); o.material.userData.base = 0.2; o.renderOrder = 2; }
+          /* a mesh named "vase" is a textured cut-crystal vase (copied from another model, tools/vase-graft.html) kept half see-through, so the stems inside show */
+          else if (o.isMesh && o.name === "vase"){ o.material = new T.MeshStandardMaterial({map:[].concat(o.material)[0].map, color:0xffffff, roughness:0.3, metalness:0, transparent:true, opacity:0.62, side:T.DoubleSide, depthWrite:false}); o.material.userData.base = 0.62; o.renderOrder = 2; }
+          else if (o.isMesh) o.material = [].concat(o.material).map(p => new T.MeshStandardMaterial({map:p.map, color:p.map ? 0xffffff : p.color, roughness:0.85, metalness:0}))
+          .reduce((a, x, i, all) => all.length === 1 ? x : all, null); });
+        /* mesh.yaw: which side of the file faces the viewer, as a turn about the foot */
+        const turn = new T.Group().add(obj); turn.rotation.y = (q.m.mesh.yaw || 0)*Math.PI/180;
+        q.m.obj = new T.Group().add(turn);
+      } else {
+        const mesh = new SplatMesh({fileBytes:bytes, fileName:`${q.id}.spz`});
+        await mesh.initialized; q.m.packed = mesh.packedSplats;
+      }
+      q.m.ready = true;
+    };
+    /* Viewport-priority loader: visible bouquets load first (2 at a time); off-screen bouquets trickle in one at a time
+       only while idle (pausing during scroll) so scrolling and interaction stay smooth. */
+    S3.T = T; S3.load = loadOne; S3.all = BOUQUETS;
+    /* v170: on a phone nothing loads until a bouquet is opened (one opened before this point gets its model now) */
+    if (LITE){ if (!viewer.hidden && cur >= 0) openView(BY_DATE[cur].i); return; }
+    const loading = new Set(), shown = q => {
+      if (!viewer.hidden && BY_DATE[cur] === q) openView(q.i);
+      for (const el of live.values()) for (const bt of el._bq || []) if (bt._m && bt._m.q === q) queueShadows(bt);
+      draw3DSoon();
+    };
+    let active = 0, idleTimer = 0;
+    const nextUrgent = () => {
+      if (S3.want && S3.want.m && !S3.want.m.ready && !S3.want.still && !loading.has(S3.want)) return S3.want;
+      const cy = scrollY + (G ? G.H/2 : innerHeight/2);
+      let best = null, bestD = Infinity;
+      for (const el of live.values()) for (const bt of el._bq || []){
+        const q = bt._m && bt._m.q;
+        if (!q || q.m.ready || q.still || loading.has(q)) continue;
+        const d = Math.abs(bt._p.y - cy);
+        if (d < bestD){ bestD = d; best = q; }
+      }
+      return best;
+    };
+    const nextIdle = () => used.find(q => !q.m.ready && !q.still && !loading.has(q)) || null;
+    const run = (q, isBg) => {
+      loading.add(q); active++;
+      loadOne(q).then(() => shown(q), e => {
+        console.warn("3D model failed, its still picture stands in:", q.id, e);
+        q.still = true;
+        if (!viewer.hidden && BY_DATE[cur] === q) vLoad.hidden = true;
+        build(G ? Math.max(0, (scrollY - G.top)/G.rowH) : null);
+      }).finally(() => {
+        loading.delete(q); active--;
+        if (isBg){ clearTimeout(idleTimer); idleTimer = setTimeout(pump, 80); } else pump();
+      });
+    };
+    const pump = () => {
+      if (!S3.T) return;
+      while (active < 2){ const q = nextUrgent(); if (!q) break; run(q, false); }
+      if (active === 0){
+        const since = performance.now() - lastScroll;
+        if (since < 260){ clearTimeout(idleTimer); idleTimer = setTimeout(pump, 280 - since); return; }
+        const q = nextIdle(); if (q) run(q, true);
+      }
+    };
+    S3.pump = pump;
+    pump();
+  } catch (err){
+    console.warn("The 3D bouquets cannot be shown here, so their still pictures stand in:", err);
+    S3.T = null;
+    for (const q of used) q.still = true;
+    vLoad.hidden = true;
+    build(G ? Math.max(0, (scrollY - G.top)/G.rowH) : null);
+  }
+}
+/* one drawn copy of a model per bouquet (cached across scrolling so meshes are not re-cloned or shaders recompiled) */
+function inst(q){
+  let it = S3.insts.get(q);
+  if (!it){
+    const T = S3.T, holder = new T.Group(), pivot = new T.Group();
+    let mesh;
+    if (q.m.obj){   /* a mesh: a copy sharing its geometry, with its own materials so it can fade on its own */
+      mesh = q.m.obj.clone(true); mesh.mats = [];
+      mesh.traverse(o => { if (o.isMesh){ o.material = [].concat(o.material).map(x => x.clone()); if (o.material.length === 1) o.material = o.material[0];
+        mesh.mats.push(...[].concat(o.material)); } });
+    } else mesh = new S3.SplatMesh({packedSplats:q.m.packed});
+    pivot.position.y = q.m.top/2; mesh.position.y = -q.m.top/2;   /* it turns about its middle, and stands on its foot */
+    pivot.add(mesh); holder.add(pivot);
+    const board = new T.Mesh(S3.boxGeo, S3.boardMat); board.renderOrder = -1;
+    S3.scene.add(holder, board);
+    it = {holder, pivot, mesh, board, born:performance.now(), op:-1, solid:false}; S3.insts.set(q, it);
+  }
+  return it;
+}
+const setPose = (it, P, op) => {
+  it.holder.visible = op > 0.001;
+  if (!it.holder.visible) return;
+  it.holder.position.set(P.X, P.Y, P.Z); it.holder.scale.setScalar(P.s); it.pivot.rotation.set(P.rx, P.ry, 0);
+  if (it.mesh.mats){
+    if (it.op !== op){
+      it.op = op;
+      for (const m of it.mesh.mats){ const base = m.userData?.base ?? 1, a = op*base; m.opacity = a; const t = a < 1; if (m.transparent !== t){ m.transparent = t; m.needsUpdate = true; } }
+    }
+  } else it.mesh.opacity = op;
+};
+const mixPose = (a, b, t) => { const o = {}; for (const k in a) o[k] = a[k] + (b[k] - a[k])*t; return o; };
+/* where the close look's stage wants the model: centred in it, filling most of its height, turned as the viewer left it */
+function stagePose(I, cx, cy){
+  const r = vStage.getBoundingClientRect(), m = I.q.m, reach = 2*Math.max(-m.x[0], m.x[1], -m.z[0], m.z[1]);
+  const s = Math.min(r.height*0.86/m.top, r.width*0.94/reach)*I.zoom;
+  return {X:r.left + r.width/2 - cx, Y:cy - (r.top + r.height/2) - m.top/2*s, Z:0, s, rx:I.pitch, ry:I.yaw};
+}
+function draw3D(){
+  const {T, renderer, scene, camera} = S3;
+  if (!T || !G || (LITE && !S3.insp && !S3.insts.size)) return;
+  const now = performance.now(), dt = Math.min(0.05, (now - (S3.last || now))/1000); S3.last = now;
+  const W = G.W, H = G.H, p = Math.max(W, H)*0.95, cx = W/2, cy = H/2, y = scrollY;
+  if (S3.w !== W || S3.h !== H || S3.p !== p){
+    S3.w = W; S3.h = H; S3.p = p;
+    renderer.setSize(W, H, false);
+    camera.fov = 2*Math.atan(H/2/p)*180/Math.PI; camera.aspect = W/H; camera.far = p*4;
+    camera.position.set(0, 0, p); camera.updateProjectionMatrix();
+  }
+  let busy = false;
+  const I = S3.insp, seen = new Set();
+  if (I){
+    if (I.bt && !I.bt.isConnected) I.bt = null;
+    /* turning follows the pointer with a little easing; left alone, the model slowly turns by itself */
+    if (I.dir > 0 && I.f >= 1 && !REDUCED && now - I.touched > 2500){ I.ty += dt*0.35; busy = true; }
+    for (const [k, tk] of [["yaw", "ty"], ["pitch", "tp"], ["zoom", "tz"]]){
+      I[k] += (I[tk] - I[k])*Math.min(1, dt*10); if (Math.abs(I[tk] - I[k]) > 1e-3) busy = true; else I[k] = I[tk];
+    }
+    I.f = Math.max(0, Math.min(1, I.f + I.dir*dt/(REDUCED ? 0.001 : I.bt ? 0.75 : 0.35)));
+    if (I.dir > 0 ? I.f < 1 : I.f > 0) busy = true;   /* (also on the very first frame ever drawn, when no time has passed yet) */
+  }
+  for (const el of live.values()) for (const bt of el._bq || []){
+    const M = bt._m; if (!M || !M.q.m.ready) continue;
+    const insp = !!(I && I.bt === bt);
+    if (I && !insp) continue;
+    const m = M.q.m, P = bt._p;
+    const lt = M.hover && !I ? 1 : 0; M.lift += (lt - M.lift)*Math.min(1, dt*9);
+    if (Math.abs(lt - M.lift) > 0.002) busy = true; else M.lift = lt;
+    const shelf = {X:P.x - cx, Y:cy - (P.y - y) + M.lift*0.035*m.top*M.k, Z:-M.zc, s:M.k, rx:0, ry:0};
+    /* the button covers the model as it stands, so hover, focus, the name card and clicks all find it */
+    let l = 1e9, r = -1e9, t = 1e9, b = -1e9;
+    for (const ax of m.x) for (const ay of [0, m.top]) for (const az of m.z){
+      const wz = shelf.Z + az*0.5*shelf.s, f = p/(p - wz), u = cx + (shelf.X + ax*shelf.s)*f, v = cy - (shelf.Y + ay*shelf.s)*f;
+      l = Math.min(l, u); r = Math.max(r, u); t = Math.min(t, v); b = Math.max(b, v);
+    }
+    if (!insp && (b < -40 || t > H + 40 || r < -40 || l > W + 40)) continue;
+    const it = inst(M.q); seen.add(M.q);
+    const fade = it.solid ? 1 : Math.min(1, (now - it.born)/700);
+    if (fade < 1) busy = true; else it.solid = true;
+    const bw = Math.round(r - l), bh = Math.round(b - t);
+    bt.style.transform = `translate3d(${l.toFixed(1)}px,${t.toFixed(1)}px,0)`;
+    if (bt._bw !== bw || bt._bh !== bh){ bt._bw = bw; bt._bh = bh; bt.style.width = bw + "px"; bt.style.height = bh + "px"; }
+    /* the shelf board it stands on, for the depth buffer only */
+    it.board.position.set(M.bl + M.bw/2 - cx, cy - (P.y - y) - G.t, -G.d/2); it.board.scale.set(M.bw, 2*G.t, G.d);
+    if (insp){
+      /* flying between the shelf and the stage, rising toward the viewer on the way */
+      const e = ease(I.f), P2 = mixPose(shelf, stagePose(I, cx, cy), e); P2.Z += Math.sin(Math.PI*e)*p*0.06;
+      setPose(it, P2, fade); it.board.visible = I.f === 0;
+    } else { setPose(it, shelf, fade); it.board.visible = true; }
+  }
+  /* a bouquet opened from Earlier/Later fades in smoothly in place on the stage */
+  if (I && !I.bt){
+    const it = inst(I.q), P2 = stagePose(I, cx, cy); seen.add(I.q);
+    setPose(it, P2, ease(I.f)); it.board.visible = false;
+  }
+  for (const [key, it] of S3.insts) if (!seen.has(key)){ it.holder.visible = false; it.board.visible = false; }
+  renderer.render(scene, camera);
+  if (I && I.dir < 0 && I.f === 0) endInspect(I);
+  if (busy) draw3DSoon();
+}
+/* the close look: the canvas moves into the viewer, above its scrim, while a model is being looked at */
+function inspect3D(q, bt){
+  if (!S3.T) return;
+  if (S3.insp && S3.insp.q !== q) putBack3D(true);   /* switching to another bouquet: the last one goes straight home */
+  if (S3.insp){ S3.insp.dir = 1; S3.insp.done = null; viewer.classList.remove("leaving"); }   /* reopened while it was flying back */
+  else S3.insp = {q, bt:bt || null, f:0, dir:1, yaw:0, ty:0, pitch:0.12, tp:0.12, zoom:1, tz:1, touched:performance.now()};
+  if (bt){ shadows3d(bt._m, false); bt._m.hover = false; }
+  viewer.insertBefore(gl, viewer.querySelector("figure"));
+  draw3DSoon();
+}
+function putBack3D(instant, done){
+  const I = S3.insp; if (!I){ if (done) done(); return; }
+  I.yaw = Math.atan2(Math.sin(I.yaw), Math.cos(I.yaw)); I.ty = 0; I.tp = 0; I.tz = 1;   /* home the short way round */
+  I.dir = -1; I.done = done;
+  if (instant){ I.f = 0; draw3D(); } else draw3DSoon();
+}
+function endInspect(I){
+  S3.insp = null;
+  front.parentNode.insertBefore(gl, front);
+  if (I.bt) shadows3d(I.bt._m, true);
+  if (I.done) I.done();
+  draw3DSoon();
+}
+/* turning and zooming on the stage: drag, wheel, pinch, double-click to reset, and arrow keys when it has focus */
+const ptrs = new Map(), touched = () => { if (S3.insp) S3.insp.touched = performance.now(); draw3DSoon(); };
+const resetTurn = () => { const I = S3.insp; if (!I) return; I.ty = Math.round(I.ty/(2*Math.PI))*2*Math.PI; I.tp = 0.12; I.tz = 1; touched(); };
+let lastTap = 0;
+vStage.addEventListener("pointerdown", e => {
+  vStage.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); touched();
+  if (e.pointerType === "touch"){ if (e.timeStamp - lastTap < 300) resetTurn(); lastTap = e.timeStamp; }   /* double-tap */
+});
+vStage.addEventListener("pointermove", e => {
+  const I = S3.insp, a = ptrs.get(e.pointerId); if (!I || !a) return;
+  if (ptrs.size === 1){ I.ty += (e.clientX - a[0])*0.009; I.tp = Math.max(-0.45, Math.min(0.95, I.tp + (e.clientY - a[1])*0.006)); }
+  else { const o = [...ptrs].find(([id]) => id !== e.pointerId)[1], d0 = Math.hypot(a[0] - o[0], a[1] - o[1]), d1 = Math.hypot(e.clientX - o[0], e.clientY - o[1]);
+    if (d0 > 0) I.tz = clampZoom(I.tz*d1/d0); }
+  a[0] = e.clientX; a[1] = e.clientY; touched();
+});
+for (const ev of ["pointerup", "pointercancel"]) vStage.addEventListener(ev, e => ptrs.delete(e.pointerId));
+vStage.addEventListener("wheel", e => { const I = S3.insp; if (!I) return; e.preventDefault(); I.tz = clampZoom(I.tz*Math.exp(-e.deltaY*0.0015)); touched(); }, {passive:false});
+vStage.addEventListener("dblclick", resetTurn);
+vStage.addEventListener("keydown", e => {
+  const I = S3.insp, k = e.key; if (!I) return;
+  if (k === "ArrowLeft" || k === "ArrowRight") I.ty += k === "ArrowLeft" ? -0.3 : 0.3;
+  else if (k === "ArrowUp" || k === "ArrowDown") I.tp = Math.max(-0.45, Math.min(0.95, I.tp + (k === "ArrowUp" ? -0.15 : 0.15)));
+  else if (k === "+" || k === "=" || k === "-") I.tz = clampZoom(I.tz*(k === "-" ? 1/1.2 : 1.2));
+  else return;
+  e.preventDefault(); e.stopPropagation(); touched();
+});
+
+const kick = () => { if (!ticking){ ticking = true; requestAnimationFrame(update); } };
+
+/* Oak is drawn here, a seamless square of plain-sawn board: growth rings that wander, a few cathedral arches, fine streaks, open pores and short ray flecks,
+   in the warm natural colour of oiled oak. g-v has the grain running up (side walls), g-h along (shelves). */
+function oak(S){
+  const R = new Float32Array(65536); let seed = 7;
+  for (let i = 0; i < R.length; i++){ seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; R[i] = (seed >>> 8)/16777216; }
+  /* smooth value noise on a px x py lattice that wraps, so the square tiles without a seam */
+  const n = (u, v, px, py) => { const x = u*px, y = v*py, xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx *= fx*(3 - 2*fx); fy *= fy*(3 - 2*fy);
+    const x0 = ((xi % px) + px) % px, x1 = (x0 + 1) % px, y0 = ((yi % py) + py) % py, y1 = (y0 + 1) % py, at = (a, b) => R[(b*251 + a*13 + px*7) & 65535];
+    const top = at(x0, y0) + (at(x1, y0) - at(x0, y0))*fx, bot = at(x0, y1) + (at(x1, y1) - at(x0, y1))*fx; return top + (bot - top)*fy; };
+  const step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a)/(b - a))); return t*t*(3 - 2*t); };
+  const cv = document.createElement("canvas"); cv.width = cv.height = S;
+  const g = cv.getContext("2d"), im = g.createImageData(S, S), px = im.data;
+  for (let y = 0, i = 0; y < S; y++){ const v = y/S;
+    for (let x = 0; x < S; x++, i += 4){ const u = x/S;
+      const wu = u + (n(u, v, 3, 2) - 0.5)*0.07 + (n(u, v, 11, 6) - 0.5)*0.016;
+      /* straight rings, of uneven spacing */
+      let r = wu*17 + (n(wu, v, 9, 1) - 0.5)*3.4;
+      /* two bands of cathedral arches */
+      let arch = 0;
+      for (const [c, wd, k] of [[0.27, 0.15, 5], [0.76, 0.11, 7]]){ let dx = wu - c; dx -= Math.round(dx); const a = 1 - step(wd*0.55, wd, Math.abs(dx));
+        if (a > arch){ arch = a; r = r*(1 - a) + a*(v*k + (dx/wd)*(dx/wd)*3.2 + (n(u, v, 24, 14) - 0.5)*0.5); } }
+      const f = r - Math.floor(r), late = step(0.45, 0.9, f)*(1 - step(0.9, 1, f));
+      const streak = n(u, v, 210, 5) - 0.5, band = n(wu, v, 5, 1) - 0.5, pore = Math.max(0, n(u, v, 200, 34) - 0.6)*2.4, fleck = Math.max(0, n(u, v, 34, 150) - 0.74)*3;
+      const l = 1.02 - late*(0.13 + 0.08*n(u, v, 6, 3)) - pore*(0.06 + 0.18*(f < 0.3 ? 1 : 0.25)) + streak*0.11 + band*0.17 + fleck*0.08 + (n(u, v, 300, 300) - 0.5)*0.05;
+      px[i] = 176*l; px[i + 1] = 133*l*(0.93 + 0.07*l); px[i + 2] = 89*l*(0.86 + 0.14*l); px[i + 3] = 255;
+    }
+  }
+  g.putImageData(im, 0, 0);
+  const up = cv.toDataURL("image/jpeg", 0.9), flat = document.createElement("canvas"); flat.width = flat.height = S;
+  const g2 = flat.getContext("2d"); g2.translate(S, 0); g2.rotate(Math.PI/2); g2.drawImage(cv, 0, 0);
+  const along = flat.toDataURL("image/jpeg", 0.9); cv.width = cv.height = flat.width = flat.height = 0;
+  return {v:`url(${up})`, h:`url(${along})`};
+}
+const TEX = oak(512);
+function build(keepRow){
+  G = measure(); pack();
+  shadowCache.clear(); shadowQueue.length = 0;
+  for (const el of live.values()) el.remove(); live.clear(); front.innerHTML = "";
+  world.innerHTML = "";
+  const s = document.documentElement.style;
+  FOOT_Z = Math.round(G.d*0.08);
+  s.setProperty("--u", G.u + "px"); s.setProperty("--t", G.t + "px"); s.setProperty("--d", G.d + "px");
+  s.setProperty("--tex", Math.round(Math.max(260, G.u*1.7)) + "px"); s.setProperty("--persp", Math.round(Math.max(G.W, G.H)*0.95) + "px");
+  s.setProperty("--g-v", TEX.v); s.setProperty("--g-h", TEX.h);
+  const cap = document.createElement("div"); cap.className = "cap";
+  cap.style.top = "0px"; cap.style.height = G.top + "px";
+  world.appendChild(cap);
+  /* a board closes the wall under its last row, and the page ends there */
+  const end = document.createElement("div"); end.className = "cap"; end.style.top = (G.top + G.rows*G.rowH) + "px"; end.style.height = G.top + "px";
+  world.appendChild(end);
+  spacer.style.height = (2*G.top + G.rows*G.rowH) + "px";
+  if (keepRow != null) scrollTo(0, G.top + keepRow*G.rowH);
+  update();
+}
+
+/* ---- the sky drifts: the strip slides left by one full strip width, then starts over invisibly ---- */
+const clouds = document.getElementById("clouds"), STRIP = 2720/1546;   /* img/sky.jpg's width over its height */
+let skyAnim = null;
+function sizeSky(){
+  /* one picture's width in whole px, from the sky's own height: the drift then loops exactly onto itself */
+  const th = clouds.offsetHeight || innerHeight, tw = Math.round(th*STRIP);
+  clouds.style.width = (innerWidth + tw) + "px"; clouds.style.backgroundSize = `${tw}px 100%`;
+  if (skyAnim) skyAnim.cancel();
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches && clouds.animate)
+    skyAnim = clouds.animate([{transform:"translateX(0)"}, {transform:`translateX(${-tw}px)`}], {duration:tw*140, iterations:Infinity});
+}
+sizeSky();
+addEventListener("resize", sizeSky);
+
+/* the grain tile */
+{ const N = 220, cv = document.createElement("canvas"); cv.width = cv.height = N; const g = cv.getContext("2d"), im = g.createImageData(N, N), d = im.data;
+  for (let i = 0; i < N*N; i++){ const n = hash(i, 91, 1) + hash(i, 91, 2) - 1, v = n > 0 ? 255 : 0; d[i*4] = d[i*4 + 1] = d[i*4 + 2] = v; d[i*4 + 3] = Math.abs(n)*(n > 0 ? 10 : 12); }
+  g.putImageData(im, 0, 0); document.getElementById("grain").style.backgroundImage = `url(${cv.toDataURL("image/png")})`; }
+
+addEventListener("scroll", () => { lastScroll = performance.now(); kick(); }, {passive:true});
+let rz = 0;
+addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => {
+  const keep = G ? (scrollY - G.top)/G.rowH : 0;
+  const m = measure();
+  if (G && m.cols === G.cols && Math.abs(m.u - G.u) < 0.5){ G.H = m.H; document.documentElement.style.setProperty("--persp", Math.round(Math.max(G.W, G.H)*0.95) + "px"); kick(); return; }
+  build(Math.max(0, keep));
+}, 120); });
+build(null);
+start3D();
+})();
+</script>

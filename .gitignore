@@ -1,0 +1,11 @@
+# Only track the live site assets; keep personal photos and working files local
+*
+!/.gitignore
+!/.nojekyll
+!/index.html
+!/img/
+!/img/sky.jpg
+!/img/s/
+!/img/s/*.webp
+!/img/3d/
+!/img/3d/*.glb.txt
